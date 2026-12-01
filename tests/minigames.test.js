@@ -31,7 +31,7 @@ let b = {}
 let r1 = G.recordMini(b, 'match', 1, 9000); b = r1.best
 let r2 = G.recordMini(b, 'match', 1, 12000); b = r2.best
 let r3 = G.recordMini(b, 'match', 2, 15000); b = r3.best
-ck(r1.isNew && !r2.isNew && r2.prev === 9000 && b.match.best[1] === 9000 && b.match.cleared === 2, '최고 기록은 더 빠를 때만 바뀌고, 깬 단계는 높은 쪽')
+ck(r1.isNew && !r2.isNew && r2.prev === 9000 && b.match.best[1] === 9000 && b.match.cleared === 2, '최고 기록은 더 빠를 때만 바뀌고, 통과한 단계는 높은 쪽')
 // 단계별 기록: 실패도 도전 횟수에, 최근 성공 기록은 5개까지
 let sb = {}
 sb = G.recordMini(sb, 'maze', 1, 0, false, '2026-12-01').best
@@ -40,7 +40,7 @@ const ms1 = sb.maze.stats[1]
 ck(ms1.tries === 7 && ms1.clears === 6 && ms1.last === 14000 && sb.maze.best[1] === 14000, `도전 7번·성공 6번·최근 14.0초·최고 14.0초 (${ms1.clears}/${ms1.tries})`)
 ck(ms1.recent.length === 5 && ms1.recent[0].ms === 18000 && ms1.recent[4].ms === 14000, '최근 기록은 마지막 5개만 순서대로')
 const failOnly = G.recordMini({}, 'puzzle', 1, 0, false)
-ck(!failOnly.isNew && failOnly.best.puzzle.cleared === 0 && !failOnly.best.puzzle.best[1] && failOnly.best.puzzle.stats[1].tries === 1, '실패만 하면 깬 단계·최고 기록은 그대로, 도전 1번')
+ck(!failOnly.isNew && failOnly.best.puzzle.cleared === 0 && !failOnly.best.puzzle.best[1] && failOnly.best.puzzle.stats[1].tries === 1, '실패만 하면 통과한 단계·최고 기록은 그대로, 도전 1번')
 // 하루 판수: 부모님 제한 → 무료 → 포인트
 const day = (plays, free) => ({ date: 'x', plays, free })
 ck(G.miniGate(day(0, 0), 0, null).free === true, '하루 첫 판은 포인트 없어도 무료')

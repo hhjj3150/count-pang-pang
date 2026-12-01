@@ -53,7 +53,7 @@ export interface MiniStageStat {
   recent: { date: string; ms: number }[] // 최근 성공 기록 5개 (오래된 것 → 최근)
 }
 export const MINI_RECENT = 5
-// cleared: 깬 가장 높은 단계, best: 단계 → 최고 기록(ms), stats: 단계 → 도전·성공·최근 기록
+// cleared: 통과한 가장 높은 단계, best: 단계 → 최고 기록(ms), stats: 단계 → 도전·성공·최근 기록
 export type MiniBest = Partial<Record<MiniId, { cleared: number; best: Record<number, number>; stats?: Record<number, MiniStageStat> }>>
 
 export function shuffle<T>(arr: T[], rnd: () => number = Math.random): T[] {

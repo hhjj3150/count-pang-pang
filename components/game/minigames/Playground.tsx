@@ -60,7 +60,7 @@ export function Playground({
     [game, stage, onFinish],
   )
 
-  // 🏞️ 배경 영상: 놀이 중·결과는 그 단계 배경, 단계 고르기는 깬 다음 단계 배경, 첫 화면은 기본 배경
+  // 🏞️ 배경 영상: 놀이 중·결과는 그 단계 배경, 단계 고르기는 통과한 다음 단계 배경, 첫 화면은 기본 배경
   const bg = miniBackground(game, playing || result ? stage : Math.min(cleared + 1, info?.stages ?? 1))
   const costText = freeLeft > 0 ? `오늘 무료 ${freeLeft}판 남음` : `한 판 ${MINI_COST}P`
   const Game = game ? GAMES[game] : null
@@ -145,7 +145,7 @@ export function Playground({
                       className={cn("rounded-2xl p-3 text-center shadow active:scale-95", locked ? "bg-white/20 text-white/50" : "bg-white text-indigo-700")}
                     >
                       <p className="text-lg font-black">{locked ? "🔒" : st <= cleared ? "⭐" : "▶"} {st}단계</p>
-                      <p className="mt-0.5 text-[11px] font-bold text-zinc-400">{rec ? `최고 ${fmtSec(rec)}` : locked ? "앞 단계를 깨요" : "도전!"}</p>
+                      <p className="mt-0.5 text-[11px] font-bold text-zinc-400">{rec ? `최고 ${fmtSec(rec)}` : locked ? "앞 단계를 통과해요" : "도전!"}</p>
                       {!locked && (best[info.id]?.stats?.[st]?.tries ?? 0) > 0 && <p className="text-[10px] font-bold text-zinc-300">도전 {best[info.id]?.stats?.[st]?.tries}번</p>}
                     </button>
                   )
@@ -181,7 +181,7 @@ export function Playground({
                       <p className="text-4xl">{g.icon}</p>
                       <p className="mt-2 text-base font-black text-zinc-800">{g.name}</p>
                       <p className="text-xs font-bold text-violet-500">{g.skill}</p>
-                      <p className="mt-1 text-[11px] font-bold text-zinc-400">{c > 0 ? `⭐ ${c}/${g.stages}단계 깸` : "아직 안 해 봤어요"}</p>
+                      <p className="mt-1 text-[11px] font-bold text-zinc-400">{c > 0 ? `⭐ ${c}/${g.stages}단계 통과` : "아직 안 해 봤어요"}</p>
                     </button>
                   )
                 })}

@@ -32,7 +32,7 @@ export function MiniRecords({ best, onPlay }: { best: MiniBest; onPlay: (id: Min
               <p className="text-base font-black text-zinc-800">{g.icon} {g.name} <span className="text-xs font-bold text-violet-500">{g.skill}</span></p>
               <button type="button" onClick={() => onPlay(g.id)} className="rounded-full bg-indigo-500 px-3 py-1 text-xs font-black text-white active:scale-95">하러 가기</button>
             </div>
-            <p className="mt-0.5 text-[11px] font-bold text-zinc-400">⭐ {b?.cleared ?? 0}/{g.stages}단계 깸 · 모두 {tries}번 도전</p>
+            <p className="mt-0.5 text-[11px] font-bold text-zinc-400">⭐ {b?.cleared ?? 0}/{g.stages}단계 통과 · 모두 {tries}번 도전</p>
             <table className="mt-2 w-full text-center text-[12px]">
               <thead>
                 <tr className="text-[10px] font-black text-zinc-400">
