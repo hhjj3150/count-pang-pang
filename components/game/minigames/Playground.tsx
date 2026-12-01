@@ -2,7 +2,7 @@
 // 🧠 팡팡 두뇌 놀이터: 미니게임 고르기 → 단계 고르기 → 놀이 → 결과
 import { useCallback, useMemo, useState } from "react"
 import { cn } from "@/lib/utils"
-import { MINIGAMES, MINI_COST, MINI_FREE_PER_DAY, type MiniBest, type MiniId, fmtSec, miniBackground } from "@/lib/game/minigames"
+import { MINIGAMES, MINI_COST, type MiniBest, type MiniId, fmtSec, miniBackground } from "@/lib/game/minigames"
 import { MatchGame } from "./MatchGame"
 import { MiniRecords } from "./MiniRecords"
 import { MazeGame } from "./MazeGame"
@@ -15,6 +15,7 @@ const GAMES = { match: MatchGame, parking: ParkingGame, puzzle: PuzzleGame, maze
 export function Playground({
   best,
   freeLeft,
+  player,
   playsLeft,
   onStart,
   onFinish,
@@ -24,7 +25,8 @@ export function Playground({
   sfxWrong,
 }: {
   best: MiniBest
-  freeLeft: number // 오늘 남은 무료 판
+  freeLeft: number // 오늘 남은 무료 판 (지금은 무료 판 없음 → 0)
+  player: { badge: string; badgeStyle: string; nickname: string; points: number } // 로비처럼 띠·닉네임·포인트
   playsLeft: number | null // 부모님 제한으로 오늘 남은 판 (제한 없으면 null)
   onStart: (id: MiniId, stage: number) => boolean // 비용을 내고 시작 (안 되면 false, 안내는 바깥에서)
   onFinish: (id: MiniId, stage: number, r: MiniResult) => { isNew: boolean; prev: number | null }
@@ -162,10 +164,13 @@ export function Playground({
           {/* 게임 고르기 */}
           {!playing && !result && !info && !showRecords && (
             <div className="px-4">
-              <div className="rounded-2xl bg-white/15 p-3 text-center text-xs font-bold leading-relaxed text-white">
-                공부 게임으로 모은 포인트로 두뇌 게임을 해요! 하루 {MINI_FREE_PER_DAY}판은 무료, 그다음은 한 판 {MINI_COST}P
-                <br />
-                <b>{costText}</b>{playsLeft !== null ? ` · 부모님 설정: 오늘 ${playsLeft}판 더` : ""}
+              {/* 로비처럼 내 띠·닉네임·포인트 */}
+              <div data-testid="playground-player" className="flex items-center justify-between gap-3 rounded-2xl bg-white/90 px-4 py-3 shadow-lg">
+                <div className="min-w-0">
+                  <span className={`inline-block rounded-md px-2 py-1 text-sm font-black ${player.badgeStyle}`}>{player.badge}</span>
+                  <p className="mt-1 truncate text-xl font-black text-zinc-900">{player.nickname} 님</p>
+                </div>
+                <p className="flex-none text-3xl font-black text-blue-700">🪙 {player.points.toLocaleString()}P</p>
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3">
                 {MINIGAMES.map((g) => {

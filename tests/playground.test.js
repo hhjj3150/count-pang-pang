@@ -62,10 +62,12 @@ const resultText = (p) => p.getByTestId('mini-result').innerText()
 
 ;(async () => {
   const b = await H.newBrowser(); const p = await H.newPage(b, 390, 844, errs)
-  await H.seed(p, H.baseSave({ points: 1000 }), H.doneDaily()); await H.enterLobby(p)
-  ck(/무료 1판/.test(await p.getByTestId('playground-button').innerText()), 'P1 로비에 두뇌 놀이터 버튼 (오늘 무료 1판)')
+  await H.seed(p, H.baseSave({ points: 1200, lifetimePoints: 25000 }), H.doneDaily()); await H.enterLobby(p)
+  ck(/200P/.test(await p.getByTestId('playground-button').innerText()), 'P1 로비에 두뇌 놀이터 버튼 (한 판 200P)')
   await p.getByTestId('playground-button').click(); await sleep(400)
   ck(await p.locator('[data-game]').count() === 4 && await p.getByTestId('playground').getAttribute('data-bg') === '가로수드라이브.mp4', 'P2 놀이터에 게임 4가지 · 첫 화면 기본 배경')
+  const pl = (await p.getByTestId('playground-player').innerText()).replace(/\s+/g, ' ')
+  ck(/블루/.test(pl) && /테스터 님/.test(pl) && /1,200P/.test(pl) && !/무료/.test(await p.getByTestId('playground').innerText()), `P3 첫 화면 위쪽: 띠·닉네임·현재 포인트 ("${pl}"), 무료 안내 없음`)
   await p.screenshot({ path: SHOT + '/playground.png' })
 
   // 🃏 카드 짝 맞추기
@@ -73,7 +75,7 @@ const resultText = (p) => p.getByTestId('mini-result').innerText()
   ck(await p.locator('[data-card]').count() === 6 && await p.getByTestId('playground').getAttribute('data-bg') === '아이스크림과캔디.mp4', 'M1 카드 짝 맞추기 1단계: 카드 6장(3쌍) · 게임 배경')
   await playMatch(p); await p.getByTestId('mini-result').waitFor()
   let s = await H.getSave(p)
-  ck(/1단계 성공/.test(await resultText(p)) && s.miniBest.match.cleared === 1 && s.miniDay.free === 1 && (await H.wallet(p).catch(() => ({ P: s.points }))).P === 1000, 'M2 1단계 성공 · 무료 판 사용 · 포인트 그대로')
+  ck(/1단계 성공/.test(await resultText(p)) && s.miniBest.match.cleared === 1 && s.miniDay.free === 0 && s.points === 1000, 'M2 1단계 성공 · 첫 판부터 200P')
   await p.getByRole('button', { name: '다음 단계 ▶' }).click(); await sleep(500)
   s = await H.getSave(p)
   ck(s.points === 800 && await p.locator('[data-card]').count() === 8 && await p.getByTestId('playground').getAttribute('data-bg') === '벚꽃드라이브.mp4', 'M3 다음 단계(4쌍)는 200P · 배경도 바뀜')
@@ -121,7 +123,7 @@ const resultText = (p) => p.getByTestId('mini-result').innerText()
 
   // 비용·기록 정리
   s = await H.getSave(p)
-  ck(s.points === 1000 - 200 * 5 && s.miniDay.plays === 6, `C1 무료 1판 + 5판×200P (남은 ${s.points}P, 오늘 ${s.miniDay.plays}판)`)
+  ck(s.points === 1200 - 200 * 6 && s.miniDay.plays === 6, `C1 6판×200P (남은 ${s.points}P, 오늘 ${s.miniDay.plays}판)`)
   await backToHub(p)
   await openGame(p, 'match', 1); await sleep(300)
   ck(/포인트가 부족해요/.test(await p.locator('body').innerText()) && !(await p.locator('[data-card]').count()), 'C2 포인트가 모자라면 시작 안 됨')
