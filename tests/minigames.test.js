@@ -31,12 +31,28 @@ let b = {}
 let r1 = G.recordMini(b, 'match', 1, 9000); b = r1.best
 let r2 = G.recordMini(b, 'match', 1, 12000); b = r2.best
 let r3 = G.recordMini(b, 'match', 2, 15000); b = r3.best
-ck(r1.isNew && !r2.isNew && r2.prev === 9000 && b.match.best[1] === 9000 && b.match.cleared === 2, '최고 기록은 더 빠를 때만 바뀌고, 깬 단계는 높은 쪽')
+ck(r1.isNew && !r2.isNew && r2.prev === 9000 && b.match.best[1] === 9000 && b.match.cleared === 2, '최고 기록은 더 빠를 때만 바뀌고, 통과한 단계는 높은 쪽')
+// 단계별 기록: 실패도 도전 횟수에, 최근 성공 기록은 5개까지
+let sb = {}
+sb = G.recordMini(sb, 'maze', 1, 0, false, '2026-12-01').best
+for (const [i, ms] of [20000, 18000, 19000, 15000, 16000, 14000].entries()) sb = G.recordMini(sb, 'maze', 1, ms, true, `2026-12-0${i + 1}`).best
+const ms1 = sb.maze.stats[1]
+ck(ms1.tries === 7 && ms1.clears === 6 && ms1.last === 14000 && sb.maze.best[1] === 14000, `도전 7번·성공 6번·최근 14.0초·최고 14.0초 (${ms1.clears}/${ms1.tries})`)
+ck(ms1.recent.length === 5 && ms1.recent[0].ms === 18000 && ms1.recent[4].ms === 14000, '최근 기록은 마지막 5개만 순서대로')
+const failOnly = G.recordMini({}, 'puzzle', 1, 0, false)
+ck(!failOnly.isNew && failOnly.best.puzzle.cleared === 0 && !failOnly.best.puzzle.best[1] && failOnly.best.puzzle.stats[1].tries === 1, '실패만 하면 통과한 단계·최고 기록은 그대로, 도전 1번')
 // 하루 판수: 부모님 제한 → 무료 → 포인트
 const day = (plays, free) => ({ date: 'x', plays, free })
 ck(G.miniGate(day(0, 0), 0, null).free === true, '하루 첫 판은 포인트 없어도 무료')
 ck(!G.miniGate(day(1, 1), 150, null).ok && G.miniGate(day(1, 1), 200, null).ok && !G.miniGate(day(1, 1), 200, null).free, `무료를 쓰면 한 판 ${G.MINI_COST}P (모자라면 못 함)`)
 ck(!G.miniGate(day(3, 1), 99999, 3).ok && G.miniGate(day(2, 1), 99999, 3).ok, '부모님이 정한 하루 판수를 넘으면 못 함')
+// 배경: 본게임 배경 13개를 한 번씩 나눠 씀, 파일이 있음, 단계마다 바뀜
+const { BACKGROUNDS } = require('../lib/game/items')
+const fs = require('fs'), path = require('path')
+const used = [G.MINI_HUB_BG, ...Object.values(G.MINI_BACKGROUNDS).flat()]
+ck(used.length === BACKGROUNDS.length && new Set(used).size === used.length && BACKGROUNDS.every((b) => used.includes(b.file)), `본게임 배경 ${BACKGROUNDS.length}개를 겹치지 않게 모두 나눠 씀`)
+ck(used.every((f) => fs.existsSync(path.join(__dirname, '../public/assets/mp4', f))), '배경 영상 파일이 모두 있음')
+ck(G.miniBackground('match', 1) !== G.miniBackground('match', 2) && G.miniBackground('match', 4) === G.miniBackground('match', 1) && G.miniBackground(null, 1) === G.MINI_HUB_BG, '단계가 올라가면 배경이 바뀌고 3단계마다 다시 처음 배경')
 console.log(res.join('\n'))
 const fails = res.filter((r) => r.startsWith('❌'))
 console.log(`\n=== ${res.length}개 중 실패 ${fails.length}개 ===`)

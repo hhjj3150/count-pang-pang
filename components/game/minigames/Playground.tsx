@@ -2,8 +2,9 @@
 // 🧠 팡팡 두뇌 놀이터: 미니게임 고르기 → 단계 고르기 → 놀이 → 결과
 import { useCallback, useMemo, useState } from "react"
 import { cn } from "@/lib/utils"
-import { MINIGAMES, MINI_COST, MINI_FREE_PER_DAY, type MiniBest, type MiniId, fmtSec } from "@/lib/game/minigames"
+import { MINIGAMES, MINI_COST, MINI_FREE_PER_DAY, type MiniBest, type MiniId, fmtSec, miniBackground } from "@/lib/game/minigames"
 import { MatchGame } from "./MatchGame"
+import { MiniRecords } from "./MiniRecords"
 import { MazeGame } from "./MazeGame"
 import { ParkingGame } from "./ParkingGame"
 import { PuzzleGame } from "./PuzzleGame"
@@ -36,6 +37,7 @@ export function Playground({
   const [stage, setStage] = useState(1)
   const [playing, setPlaying] = useState(false)
   const [round, setRound] = useState(0) // 다시 하기마다 새 판
+  const [showRecords, setShowRecords] = useState(false) // 📊 내 기록
   const [result, setResult] = useState<(MiniResult & { isNew: boolean; prev: number | null }) | null>(null)
   const sfx = useMemo(() => ({ click: sfxClick, right: sfxRight, wrong: sfxWrong }), [sfxClick, sfxRight, sfxWrong])
   const info = MINIGAMES.find((g) => g.id === game)
@@ -58,12 +60,19 @@ export function Playground({
     [game, stage, onFinish],
   )
 
+  // 🏞️ 배경 영상: 놀이 중·결과는 그 단계 배경, 단계 고르기는 통과한 다음 단계 배경, 첫 화면은 기본 배경
+  const bg = miniBackground(game, playing || result ? stage : Math.min(cleared + 1, info?.stages ?? 1))
   const costText = freeLeft > 0 ? `오늘 무료 ${freeLeft}판 남음` : `한 판 ${MINI_COST}P`
   const Game = game ? GAMES[game] : null
 
   return (
-    <div data-testid="playground" className="fixed inset-0 z-[75] flex justify-center bg-gradient-to-b from-indigo-600 via-violet-600 to-fuchsia-600">
-      <div className="flex h-full w-full max-w-[440px] flex-col">
+    <div data-testid="playground" data-bg={bg} className="fixed inset-0 z-[75] flex justify-center overflow-hidden bg-indigo-700">
+      <video key={bg} autoPlay loop muted playsInline aria-hidden className="pointer-events-none absolute inset-0 h-full w-full scale-[1.05] object-cover">
+        <source src={`/assets/mp4/${bg}`} type="video/mp4" />
+      </video>
+      {/* 글씨와 게임판이 잘 보이게 살짝 어둡게 */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-indigo-950/60 via-indigo-950/35 to-indigo-950/60" aria-hidden />
+      <div className="relative flex h-full w-full max-w-[440px] flex-col">
         {/* 위쪽 줄 */}
         <div className="flex items-center justify-between px-4 pb-2 pt-4">
           <button
@@ -72,13 +81,14 @@ export function Playground({
               sfxClick()
               if (playing || result) { setPlaying(false); setResult(null) }
               else if (game) setGame(null)
+              else if (showRecords) setShowRecords(false)
               else onClose()
             }}
             className="rounded-full bg-white/20 px-3 py-1.5 text-sm font-black text-white active:scale-95"
           >
-            ← {playing ? "그만하기" : game ? "놀이터" : "로비"}
+            ← {playing ? "그만하기" : game || showRecords ? "놀이터" : "로비"}
           </button>
-          <p className="text-lg font-black text-white">{info ? `${info.icon} ${info.name}` : "🧠 팡팡 두뇌 놀이터"}</p>
+          <p className="text-lg font-black text-white">{info ? `${info.icon} ${info.name}` : showRecords ? "📊 내 기록" : "🧠 팡팡 두뇌 놀이터"}</p>
           <span className="w-16" />
         </div>
 
@@ -135,7 +145,8 @@ export function Playground({
                       className={cn("rounded-2xl p-3 text-center shadow active:scale-95", locked ? "bg-white/20 text-white/50" : "bg-white text-indigo-700")}
                     >
                       <p className="text-lg font-black">{locked ? "🔒" : st <= cleared ? "⭐" : "▶"} {st}단계</p>
-                      <p className="mt-0.5 text-[11px] font-bold text-zinc-400">{rec ? fmtSec(rec) : locked ? "앞 단계를 깨요" : "도전!"}</p>
+                      <p className="mt-0.5 text-[11px] font-bold text-zinc-400">{rec ? `최고 ${fmtSec(rec)}` : locked ? "앞 단계를 통과해요" : "도전!"}</p>
+                      {!locked && (best[info.id]?.stats?.[st]?.tries ?? 0) > 0 && <p className="text-[10px] font-bold text-zinc-300">도전 {best[info.id]?.stats?.[st]?.tries}번</p>}
                     </button>
                   )
                 })}
@@ -143,8 +154,13 @@ export function Playground({
             </div>
           )}
 
+          {/* 📊 내 기록 */}
+          {!playing && !result && !info && showRecords && (
+            <MiniRecords best={best} onPlay={(id) => { sfxClick(); setShowRecords(false); setGame(id) }} />
+          )}
+
           {/* 게임 고르기 */}
-          {!playing && !result && !info && (
+          {!playing && !result && !info && !showRecords && (
             <div className="px-4">
               <div className="rounded-2xl bg-white/15 p-3 text-center text-xs font-bold leading-relaxed text-white">
                 공부 게임으로 모은 포인트로 두뇌 게임을 해요! 하루 {MINI_FREE_PER_DAY}판은 무료, 그다음은 한 판 {MINI_COST}P
@@ -165,11 +181,23 @@ export function Playground({
                       <p className="text-4xl">{g.icon}</p>
                       <p className="mt-2 text-base font-black text-zinc-800">{g.name}</p>
                       <p className="text-xs font-bold text-violet-500">{g.skill}</p>
-                      <p className="mt-1 text-[11px] font-bold text-zinc-400">{c > 0 ? `⭐ ${c}/${g.stages}단계 깸` : "아직 안 해 봤어요"}</p>
+                      <p className="mt-1 text-[11px] font-bold text-zinc-400">{c > 0 ? `⭐ ${c}/${g.stages}단계 통과` : "아직 안 해 봤어요"}</p>
                     </button>
                   )
                 })}
               </div>
+              <button
+                type="button"
+                data-testid="mini-records-button"
+                onClick={() => { sfxClick(); setShowRecords(true) }}
+                className="mt-4 flex w-full items-center justify-between rounded-2xl bg-white/90 px-4 py-3 text-left shadow active:scale-[0.98]"
+              >
+                <span>
+                  <span className="block text-base font-black text-indigo-700">📊 내 기록 보기</span>
+                  <span className="block text-xs font-bold text-zinc-500">게임마다 단계별 최고 기록·도전 횟수·최근 기록</span>
+                </span>
+                <span className="text-xl text-indigo-400">›</span>
+              </button>
             </div>
           )}
         </div>

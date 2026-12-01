@@ -25,6 +25,17 @@ export const PARKING_SLOTS = [6, 6, 8, 8, 9, 9] // 주차 칸 수
 export const PUZZLE_SIZE = [2, 3, 3, 4] // 가로·세로 조각 수 (2 → 4조각)
 export const MAZE_SIZE = [5, 6, 7, 8, 10] // 미로 가로·세로 칸 수
 
+// 🏞️ 배경: 본게임 배경 영상 13개를 나눠 씀 (게임마다 3개, 단계가 올라갈 때마다 바뀜 / 놀이터 첫 화면은 기본 배경)
+export const MINI_HUB_BG = "가로수드라이브.mp4"
+export const MINI_BACKGROUNDS: Record<MiniId, string[]> = {
+  match: ["아이스크림과캔디.mp4", "벚꽃드라이브.mp4", "황금의나라.mp4"],
+  parking: ["한밤의도심.mp4", "지하도시.mp4", "우주도시.mp4"],
+  puzzle: ["해변의드라이브.mp4", "단풍길.mp4", "눈오는산속.mp4"],
+  maze: ["사막의질주.mp4", "스핑크스로드.mp4", "화산과용암.mp4"],
+}
+export const miniBackground = (id: MiniId | null, stage: number) =>
+  id ? MINI_BACKGROUNDS[id][(Math.max(1, stage) - 1) % MINI_BACKGROUNDS[id].length] : MINI_HUB_BG
+
 // 카트 그림 (놀이터용)
 export const KART_IMAGES = KARTS.filter((k) => k.file).map((k) => ({ id: k.id, name: k.name, src: lightImg("karts", k.file as string, "sm") }))
 
@@ -34,7 +45,16 @@ export interface MiniDay {
   plays: number // 오늘 시작한 판 수
   free: number // 오늘 쓴 무료 판 수
 }
-export type MiniBest = Partial<Record<MiniId, { cleared: number; best: Record<number, number> }>> // cleared: 깬 가장 높은 단계, best: 단계 → 최고 기록(ms)
+// 단계별 기록 (📊 내 기록에서 스스로 확인)
+export interface MiniStageStat {
+  tries: number // 끝까지 한 판 수 (성공 + 실패, 중간에 그만둔 판은 빼고)
+  clears: number // 성공한 판 수
+  last: number | null // 가장 최근 성공 기록(ms)
+  recent: { date: string; ms: number }[] // 최근 성공 기록 5개 (오래된 것 → 최근)
+}
+export const MINI_RECENT = 5
+// cleared: 통과한 가장 높은 단계, best: 단계 → 최고 기록(ms), stats: 단계 → 도전·성공·최근 기록
+export type MiniBest = Partial<Record<MiniId, { cleared: number; best: Record<number, number>; stats?: Record<number, MiniStageStat> }>>
 
 export function shuffle<T>(arr: T[], rnd: () => number = Math.random): T[] {
   const a = [...arr]
@@ -45,13 +65,29 @@ export function shuffle<T>(arr: T[], rnd: () => number = Math.random): T[] {
   return a
 }
 
-// 한 판을 깼을 때 최고 기록 갱신 (새 기록이면 isNew)
-export function recordMini(best: MiniBest, id: MiniId, stage: number, ms: number): { best: MiniBest; isNew: boolean; prev: number | null } {
+// 한 판이 끝났을 때 기록 (성공하면 최고 기록·최근 기록 갱신, 실패해도 도전 횟수는 올라감)
+export function recordMini(
+  best: MiniBest, id: MiniId, stage: number, ms: number, cleared = true, date = "",
+): { best: MiniBest; isNew: boolean; prev: number | null } {
   const cur = best[id] ?? { cleared: 0, best: {} }
   const prev = cur.best[stage] ?? null
-  const isNew = prev === null || ms < prev
+  const isNew = cleared && (prev === null || ms < prev)
+  const st: MiniStageStat = cur.stats?.[stage] ?? { tries: 0, clears: 0, last: null, recent: [] }
+  const stat: MiniStageStat = {
+    tries: st.tries + 1,
+    clears: st.clears + (cleared ? 1 : 0),
+    last: cleared ? ms : st.last,
+    recent: cleared ? [...st.recent, { date, ms }].slice(-MINI_RECENT) : st.recent,
+  }
   return {
-    best: { ...best, [id]: { cleared: Math.max(cur.cleared, stage), best: isNew ? { ...cur.best, [stage]: ms } : cur.best } },
+    best: {
+      ...best,
+      [id]: {
+        cleared: cleared ? Math.max(cur.cleared, stage) : cur.cleared,
+        best: isNew ? { ...cur.best, [stage]: ms } : cur.best,
+        stats: { ...(cur.stats ?? {}), [stage]: stat },
+      },
+    },
     isNew,
     prev,
   }
