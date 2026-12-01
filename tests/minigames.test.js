@@ -26,6 +26,17 @@ ck(!G.canMove(G.makeMaze(5), [0, 0], [-1, 0]) && !G.canMove(G.makeMaze(5), [0, 0
 // 카드·주차 단계에 필요한 카트 그림 수
 ck(G.KART_IMAGES.length >= Math.max(...G.MATCH_PAIRS, ...G.PARKING_CARS), `카트 그림 ${G.KART_IMAGES.length}종이 가장 어려운 단계에도 충분`)
 ck(G.MINIGAMES.every((g) => ({ match: G.MATCH_PAIRS, parking: G.PARKING_CARS, puzzle: G.PUZZLE_SIZE, maze: G.MAZE_SIZE })[g.id].length === g.stages), '게임별 단계 수와 단계 설정이 맞음')
+// 쇠공 미로: 구멍은 정답 길 밖에, 단계별 개수만큼, 출발·도착 칸 아님
+let holeOk = true
+G.MAZE_SIZE.forEach((n, i) => { for (let t = 0; t < 20; t++) {
+  const m = G.makeMaze(n); const path = new Set(G.solutionPath(m).map((x) => x.join()))
+  const hs = G.placeHoles(m, G.MAZE_HOLES[i])
+  if (hs.length !== G.MAZE_HOLES[i] || hs.some((h) => path.has(h.join()) || h.join() === '0,0' || h.join() === `${n - 1},${n - 1}`)) holeOk = false
+  const sp = G.solutionPath(m); if (sp[0].join() !== '0,0' || sp[sp.length - 1].join() !== `${n - 1},${n - 1}`) holeOk = false
+} })
+ck(holeOk && G.MAZE_HOLES[0] === 0, `구멍은 정답 길 밖에 단계별 개수(${G.MAZE_HOLES})만큼, 1단계는 구멍 없음`)
+const wm = G.makeMaze(6), wl = G.mazeWalls(wm)
+ck(wl.every(([a, b, c, d]) => (a === c || b === d) && [a, b, c, d].every((v) => v >= 0 && v <= 6)), '벽 선분은 가로·세로 선이고 판 안에 있음')
 // 최고 기록
 let b = {}
 let r1 = G.recordMini(b, 'match', 1, 9000); b = r1.best

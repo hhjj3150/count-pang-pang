@@ -14,7 +14,7 @@ export const MINIGAMES: { id: MiniId; name: string; icon: string; skill: string;
   { id: "match", name: "카드 짝 맞추기", icon: "🃏", skill: "기억력", desc: "뒤집힌 카트 카드의 짝을 모두 찾아요", stages: 5 },
   { id: "parking", name: "주차 순서 기억", icon: "🅿️", skill: "순서 기억", desc: "카트들이 주차한 순서대로 눌러요", stages: 6 },
   { id: "puzzle", name: "카트 조각 퍼즐", icon: "🧩", skill: "공간 지각", desc: "섞인 조각을 바꿔서 카트 그림을 맞춰요", stages: 4 },
-  { id: "maze", name: "카트 미로 탈출", icon: "🌀", skill: "계획력", desc: "길을 그려 카트를 깃발까지 데려가요", stages: 5 },
+  { id: "maze", name: "쇠공 미로 탈출", icon: "🌀", skill: "조절력·계획력", desc: "휴대폰을 기울여 쇠공을 깃발까지 굴려요. 구멍 조심!", stages: 5 },
 ]
 
 // 단계별 설정 (사용자 결정: 처음 만든 2단계를 1단계로 올리고, 맨 위에 더 어려운 단계를 하나씩 추가 — 저장 ver6에서 기록도 한 단계씩 옮김)
@@ -24,6 +24,7 @@ export const PARKING_CARS = [4, 5, 6, 7, 8, 9] // 주차하는 카트 수
 export const PARKING_SLOTS = [6, 8, 8, 9, 9, 12] // 주차 칸 수
 export const PUZZLE_SIZE = [3, 3, 4, 5] // 가로·세로 조각 수 (3 → 9조각)
 export const MAZE_SIZE = [6, 7, 8, 10, 12] // 미로 가로·세로 칸 수
+export const MAZE_HOLES = [0, 2, 4, 6, 8] // 구멍 수 (빠지면 출발점으로)
 
 // 🏞️ 배경: 본게임 배경 영상 13개를 나눠 씀 (게임마다 3개, 단계가 올라갈 때마다 바뀜 / 놀이터 첫 화면은 기본 배경)
 export const MINI_HUB_BG = "가로수드라이브.mp4"
@@ -143,6 +144,58 @@ export function canMove(maze: MazeCell[][], from: [number, number], to: [number,
   if (nr === r + 1 && nc === c) return !maze[r][c][2]
   if (nr === r && nc === c - 1) return !maze[r][c][3]
   return false
+}
+
+// 🕳️ 구멍 자리: 정답 길이 아닌 칸 중에서 '정답 길 바로 옆(갈림길 입구)'을 먼저 골라요 (너무 빨리 굴리면 빠지기 쉬운 곳)
+export function solutionPath(maze: MazeCell[][]): [number, number][] {
+  const n = maze.length
+  const prev = new Map<string, string | null>([["0,0", null]])
+  const q: [number, number][] = [[0, 0]]
+  while (q.length) {
+    const [r, c] = q.shift() as [number, number]
+    for (const [dr, dc] of [[-1, 0], [0, 1], [1, 0], [0, -1]]) {
+      const to: [number, number] = [r + dr, c + dc]
+      const key = to.join(",")
+      if (!prev.has(key) && canMove(maze, [r, c], to)) {
+        prev.set(key, `${r},${c}`)
+        q.push(to)
+      }
+    }
+  }
+  const path: [number, number][] = []
+  let cur: string | null | undefined = `${n - 1},${n - 1}`
+  while (cur) {
+    path.unshift(cur.split(",").map(Number) as [number, number])
+    cur = prev.get(cur)
+  }
+  return path
+}
+export function placeHoles(maze: MazeCell[][], count: number, rnd: () => number = Math.random): [number, number][] {
+  if (count <= 0) return []
+  const n = maze.length
+  const onPath = new Set(solutionPath(maze).map((p) => p.join(",")))
+  const near: [number, number][] = [], far: [number, number][] = []
+  for (let r = 0; r < n; r++)
+    for (let c = 0; c < n; c++) {
+      if (onPath.has(`${r},${c}`)) continue
+      const nextToPath = [[-1, 0], [0, 1], [1, 0], [0, -1]].some(([dr, dc]) => onPath.has(`${r + dr},${c + dc}`) && canMove(maze, [r, c], [r + dr, c + dc]))
+      ;(nextToPath ? near : far).push([r, c])
+    }
+  return [...shuffle(near, rnd), ...shuffle(far, rnd)].slice(0, count)
+}
+// 벽 선분 목록 (칸 크기 1 기준 좌표, 쇠공이 부딪히는 선)
+export function mazeWalls(maze: MazeCell[][]): [number, number, number, number][] {
+  const n = maze.length
+  const walls: [number, number, number, number][] = []
+  for (let r = 0; r < n; r++)
+    for (let c = 0; c < n; c++) {
+      const w = maze[r][c]
+      if (w[0]) walls.push([c, r, c + 1, r])
+      if (w[3]) walls.push([c, r, c, r + 1])
+      if (c === n - 1 && w[1]) walls.push([c + 1, r, c + 1, r + 1])
+      if (r === n - 1 && w[2]) walls.push([c, r + 1, c + 1, r + 1])
+    }
+  return walls
 }
 
 export const fmtSec = (ms: number) => `${(ms / 1000).toFixed(1)}초`
