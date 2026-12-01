@@ -108,6 +108,17 @@ const resultText = (p) => p.getByTestId('mini-result').innerText()
   const steps = await playMaze(p); await p.getByTestId('mini-result').waitFor()
   ck(/1단계 성공/.test(await resultText(p)), `Z4 화살표로 깃발까지 가면 성공 (${steps}칸)`)
 
+  // 📊 내 기록
+  await backToHub(p)
+  await p.getByTestId('mini-records-button').click(); await sleep(400)
+  const row = async (g, st) => (await p.locator(`[data-records="${g}"] [data-stage-row="${st}"]`).innerText()).replace(/\s+/g, ' ')
+  const m1 = await row('match', 1), k1 = await row('parking', 1), z2 = await row('puzzle', 2)
+  ck(/⭐ 1 \d+\.\d초 \d+\.\d초 1\/1/.test(m1) && /1\/2/.test(k1) && /🔒|▶/.test(z2), `R1 내 기록: 단계별 최고·최근·성공/도전 (짝 맞추기 "${m1}", 주차 "${k1}")`)
+  await p.screenshot({ path: SHOT + '/mini_records.png', fullPage: false })
+  await p.locator('[data-records="maze"]').getByRole('button', { name: '하러 가기' }).click(); await sleep(300)
+  ck(await p.locator('[data-stage="1"]').isVisible(), 'R2 내 기록에서 하러 가기 → 그 게임 단계 고르기')
+  await backToHub(p)
+
   // 비용·기록 정리
   s = await H.getSave(p)
   ck(s.points === 1000 - 200 * 5 && s.miniDay.plays === 6, `C1 무료 1판 + 5판×200P (남은 ${s.points}P, 오늘 ${s.miniDay.plays}판)`)

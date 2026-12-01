@@ -644,9 +644,8 @@ export default function CounterPangPang() {
   const miniBestRef = useRef(miniBest);
   miniBestRef.current = miniBest;
   const finishMini = useCallback((id: MiniId, stage: number, r: MiniResult) => {
-    const prev = miniBestRef.current[id]?.best[stage] ?? null;
-    if (!r.cleared) return { isNew: false, prev };
-    const rec = recordMini(miniBestRef.current, id, stage, r.ms);
+    const rec = recordMini(miniBestRef.current, id, stage, r.ms, r.cleared, today());
+    miniBestRef.current = rec.best;
     setMiniBest(rec.best);
     return { isNew: rec.isNew, prev: rec.prev };
   }, []);

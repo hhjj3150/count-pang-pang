@@ -45,7 +45,16 @@ export interface MiniDay {
   plays: number // 오늘 시작한 판 수
   free: number // 오늘 쓴 무료 판 수
 }
-export type MiniBest = Partial<Record<MiniId, { cleared: number; best: Record<number, number> }>> // cleared: 깬 가장 높은 단계, best: 단계 → 최고 기록(ms)
+// 단계별 기록 (📊 내 기록에서 스스로 확인)
+export interface MiniStageStat {
+  tries: number // 끝까지 한 판 수 (성공 + 실패, 중간에 그만둔 판은 빼고)
+  clears: number // 성공한 판 수
+  last: number | null // 가장 최근 성공 기록(ms)
+  recent: { date: string; ms: number }[] // 최근 성공 기록 5개 (오래된 것 → 최근)
+}
+export const MINI_RECENT = 5
+// cleared: 깬 가장 높은 단계, best: 단계 → 최고 기록(ms), stats: 단계 → 도전·성공·최근 기록
+export type MiniBest = Partial<Record<MiniId, { cleared: number; best: Record<number, number>; stats?: Record<number, MiniStageStat> }>>
 
 export function shuffle<T>(arr: T[], rnd: () => number = Math.random): T[] {
   const a = [...arr]
@@ -56,13 +65,29 @@ export function shuffle<T>(arr: T[], rnd: () => number = Math.random): T[] {
   return a
 }
 
-// 한 판을 깼을 때 최고 기록 갱신 (새 기록이면 isNew)
-export function recordMini(best: MiniBest, id: MiniId, stage: number, ms: number): { best: MiniBest; isNew: boolean; prev: number | null } {
+// 한 판이 끝났을 때 기록 (성공하면 최고 기록·최근 기록 갱신, 실패해도 도전 횟수는 올라감)
+export function recordMini(
+  best: MiniBest, id: MiniId, stage: number, ms: number, cleared = true, date = "",
+): { best: MiniBest; isNew: boolean; prev: number | null } {
   const cur = best[id] ?? { cleared: 0, best: {} }
   const prev = cur.best[stage] ?? null
-  const isNew = prev === null || ms < prev
+  const isNew = cleared && (prev === null || ms < prev)
+  const st: MiniStageStat = cur.stats?.[stage] ?? { tries: 0, clears: 0, last: null, recent: [] }
+  const stat: MiniStageStat = {
+    tries: st.tries + 1,
+    clears: st.clears + (cleared ? 1 : 0),
+    last: cleared ? ms : st.last,
+    recent: cleared ? [...st.recent, { date, ms }].slice(-MINI_RECENT) : st.recent,
+  }
   return {
-    best: { ...best, [id]: { cleared: Math.max(cur.cleared, stage), best: isNew ? { ...cur.best, [stage]: ms } : cur.best } },
+    best: {
+      ...best,
+      [id]: {
+        cleared: cleared ? Math.max(cur.cleared, stage) : cur.cleared,
+        best: isNew ? { ...cur.best, [stage]: ms } : cur.best,
+        stats: { ...(cur.stats ?? {}), [stage]: stat },
+      },
+    },
     isNew,
     prev,
   }
