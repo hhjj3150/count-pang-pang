@@ -16,7 +16,7 @@ let d = run(base({ ver: 4 }), {
   cp_invite: { date: '11/18/2026', count: 1 }, cp_daily: { date: '2026-11-18', level: 3, done: true }, cp_month_best: { month: '2026-11', best: { 12: 31000 } },
   cp_stats: { types: { 9: { tries: 3, correct: 2 } }, days: {}, games: [{ date: '2026-11-18', level: 9, score: 14 }] }, cp_show_guide: 'off', pangpang_level: '7', cp_points: '999',
 })
-ck(d.ver === SAVE_VERSION && SAVE_VERSION === 5, 'ver4 → ver5')
+ck(d.ver === SAVE_VERSION && SAVE_VERSION === 6, 'ver4 → 최신(ver6)')
 ck(d.ownedCars.join() === 'kart_basic,car_suv' && d.equippedCar === 'car_suv', '카트 옮김')
 ck(d.ownedBgs.includes('단풍길.mp4') && d.equippedBg === '단풍길.mp4', '배경 옮김')
 ck(d.ownedEmoticons[0] === 'pangi_joy', '이모티콘 옮김')
@@ -38,9 +38,18 @@ ck(d.daily === undefined, 'ver3: 오늘의 도전은 새로 뽑도록 지움')
 d = run(base({ unlocked: 9, records: { 8: 15, 9: 14, 10: 13, 11: 15 } }))
 ck(d.records[8] === 15 && d.records[12] === 14 && d.records[13] === 13 && d.records[14] === 15 && d.unlocked === 12, `ver1: 기록 이동 (${JSON.stringify(d.records)}, 열린 레벨 ${d.unlocked})`)
 
-// ver5는 건드리지 않음
-d = run(base({ ver: 5, records: { 9: 15, 10: 13 }, ownedCars: ['kart_basic'] }), { cp_owned_cars: ['kart_lion'] })
-ck(d.records[9] === 15 && d.ownedCars.join() === 'kart_basic' && store.has('cp_owned_cars'), 'ver5 저장값은 그대로')
+// ver5 → 6: 두뇌 놀이터 기록을 한 단계씩 아래로 (옛 1단계는 버림), 나머지는 그대로
+d = run(base({ ver: 5, records: { 9: 15, 10: 13 }, ownedCars: ['kart_basic'], miniBest: {
+  match: { cleared: 3, best: { 1: 5000, 2: 9000, 3: 15000 }, stats: { 1: { tries: 4, clears: 4, last: 5000, recent: [] }, 3: { tries: 2, clears: 1, last: 15000, recent: [{ date: 'x', ms: 15000 }] } } },
+  maze: { cleared: 1, best: { 1: 20000 } },
+} }))
+ck(d.ver === 6 && d.miniBest.match.cleared === 2 && d.miniBest.match.best[1] === 9000 && d.miniBest.match.best[2] === 15000 && !d.miniBest.match.best[3], `ver5 → 6: 놀이터 기록 한 단계씩 아래로 (${JSON.stringify(d.miniBest.match.best)})`)
+ck(d.miniBest.match.stats[2].tries === 2 && !d.miniBest.match.stats[1] && d.miniBest.maze.cleared === 0 && Object.keys(d.miniBest.maze.best).length === 0, 'ver5 → 6: 도전 기록도 옮기고, 옛 1단계만 깬 기록은 0단계')
+ck(d.records[9] === 15 && d.records[10] === 13 && d.ownedCars.join() === 'kart_basic', 'ver5 → 6: 공부 게임 기록·아이템은 그대로')
+
+// ver6(최신)은 건드리지 않음
+d = run(base({ ver: 6, records: { 9: 15 }, ownedCars: ['kart_basic'], miniBest: { match: { cleared: 1, best: { 1: 7000 } } } }), { cp_owned_cars: ['kart_lion'] })
+ck(d.records[9] === 15 && d.ownedCars.join() === 'kart_basic' && store.has('cp_owned_cars') && d.miniBest.match.best[1] === 7000, '최신 저장값은 그대로')
 
 console.log(res.join('\n'))
 const bad = res.filter((r) => r.startsWith('❌')).length

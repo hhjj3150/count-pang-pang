@@ -75,7 +75,7 @@ export function ParkingGame({ stage, onDone, sfx }: MiniGameProps) {
         {phase === "show" ? `🚗 카트가 들어와요… (${entered}/${cars})` : `들어온 순서대로 눌러요! (${next}/${cars})`}
       </p>
       <p className="mb-3 text-sm font-black text-white/80">{phase === "answer" ? `기회 ${"❤️".repeat(lives)}${"🤍".repeat(LIVES - lives)}` : "순서를 잘 기억하세요"}</p>
-      <div data-testid="parking-lot" data-phase={phase} className="grid w-full max-w-[360px] grid-cols-3 gap-2 rounded-2xl bg-slate-700 p-3 shadow-inner">
+      <div data-testid="parking-lot" data-phase={phase} className="grid w-full max-w-[360px] gap-2 rounded-2xl bg-slate-700 p-3 shadow-inner" style={{ gridTemplateColumns: `repeat(${slots > 9 ? 4 : 3}, minmax(0, 1fr))` }}>
         {Array.from({ length: slots }, (_, s) => {
           const idx = order.findIndex((o) => o.slot === s)
           const car = idx >= 0 && (phase === "answer" || idx < entered) ? order[idx] : null
