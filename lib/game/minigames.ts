@@ -17,13 +17,13 @@ export const MINIGAMES: { id: MiniId; name: string; icon: string; skill: string;
   { id: "maze", name: "카트 미로 탈출", icon: "🌀", skill: "계획력", desc: "길을 그려 카트를 깃발까지 데려가요", stages: 5 },
 ]
 
-// 단계별 설정
-export const MATCH_PAIRS = [3, 4, 6, 8, 10] // 카드 짝 수
-export const MATCH_COLS = [3, 4, 4, 4, 4] // 한 줄 카드 수
-export const PARKING_CARS = [3, 4, 5, 6, 7, 8] // 주차하는 카트 수
-export const PARKING_SLOTS = [6, 6, 8, 8, 9, 9] // 주차 칸 수
-export const PUZZLE_SIZE = [2, 3, 3, 4] // 가로·세로 조각 수 (2 → 4조각)
-export const MAZE_SIZE = [5, 6, 7, 8, 10] // 미로 가로·세로 칸 수
+// 단계별 설정 (사용자 결정: 처음 만든 2단계를 1단계로 올리고, 맨 위에 더 어려운 단계를 하나씩 추가 — 저장 ver6에서 기록도 한 단계씩 옮김)
+export const MATCH_PAIRS = [4, 6, 8, 10, 12] // 카드 짝 수
+export const MATCH_COLS = [4, 4, 4, 5, 6] // 한 줄 카드 수
+export const PARKING_CARS = [4, 5, 6, 7, 8, 9] // 주차하는 카트 수
+export const PARKING_SLOTS = [6, 8, 8, 9, 9, 12] // 주차 칸 수
+export const PUZZLE_SIZE = [3, 3, 4, 5] // 가로·세로 조각 수 (3 → 9조각)
+export const MAZE_SIZE = [6, 7, 8, 10, 12] // 미로 가로·세로 칸 수
 
 // 🏞️ 배경: 본게임 배경 영상 13개를 나눠 씀 (게임마다 3개, 단계가 올라갈 때마다 바뀜 / 놀이터 첫 화면은 기본 배경)
 export const MINI_HUB_BG = "가로수드라이브.mp4"

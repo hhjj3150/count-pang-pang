@@ -52,7 +52,8 @@ export const STORAGE_KEY = "counter-pang-pang-v1"
 //  - ver2 → 3: 큰 수 덧셈(Lv.11) 추가 → 옛 11,12,13 → 12,13,14
 //  - ver3 → 4: 10 만들기(옛 Lv.9)를 '제시된 숫자 만들기'로 바꿔 Lv.10으로, 20 만들기(옛 Lv.10)는 Lv.9로 → 9 ↔ 10 기록 교환
 //  - ver4 → 5: 레벨 변화 없음. 따로 저장하던 항목(카트·배경·출석 등)을 한 묶음으로 합침
-export const SAVE_VERSION = 5
+//  - ver5 → 6: 두뇌 놀이터 단계를 한 단계씩 어렵게(옛 2단계 = 새 1단계) → 놀이터 기록을 한 단계씩 아래로 (옛 1단계 기록은 버림)
+export const SAVE_VERSION = 6
 export const LEVEL_SHIFTS: Record<number, (lv: number) => number> = {
   1: (lv) => (lv >= 9 ? lv + 2 : lv),
   2: (lv) => (lv >= 11 ? lv + 1 : lv),
@@ -95,6 +96,16 @@ function foldOldKeys(d: SaveData) {
   }
 }
 
+// 두뇌 놀이터 기록을 한 단계씩 아래로 (옛 k단계 → 새 k-1단계)
+function shiftMiniBest(mb: SaveData["miniBest"]): SaveData["miniBest"] {
+  if (!mb) return mb
+  const down = <T,>(rec?: Record<number, T>) =>
+    rec ? Object.fromEntries(Object.entries(rec).filter(([k]) => Number(k) > 1).map(([k, v]) => [Number(k) - 1, v])) : rec
+  return Object.fromEntries(
+    Object.entries(mb).map(([id, g]) => [id, g && { ...g, cleared: Math.max(0, (g.cleared ?? 0) - 1), best: down(g.best) ?? {}, stats: down(g.stats) }]),
+  )
+}
+
 export function migrateSave() {
   if (typeof window === "undefined") return
   try {
@@ -119,6 +130,7 @@ export function migrateSave() {
           st.games = st.games.map((g) => ({ ...g, level: sh(g.level) }))
         }
       }
+      if (ver === 5) d.miniBest = shiftMiniBest(d.miniBest)
       ver++
     }
     if (shifted) delete d.daily // 레벨 번호가 바뀌었으면 오늘의 도전은 새 번호로 다시 뽑음
