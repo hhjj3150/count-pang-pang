@@ -37,6 +37,13 @@ const day = (plays, free) => ({ date: 'x', plays, free })
 ck(G.miniGate(day(0, 0), 0, null).free === true, '하루 첫 판은 포인트 없어도 무료')
 ck(!G.miniGate(day(1, 1), 150, null).ok && G.miniGate(day(1, 1), 200, null).ok && !G.miniGate(day(1, 1), 200, null).free, `무료를 쓰면 한 판 ${G.MINI_COST}P (모자라면 못 함)`)
 ck(!G.miniGate(day(3, 1), 99999, 3).ok && G.miniGate(day(2, 1), 99999, 3).ok, '부모님이 정한 하루 판수를 넘으면 못 함')
+// 배경: 본게임 배경 13개를 한 번씩 나눠 씀, 파일이 있음, 단계마다 바뀜
+const { BACKGROUNDS } = require('../lib/game/items')
+const fs = require('fs'), path = require('path')
+const used = [G.MINI_HUB_BG, ...Object.values(G.MINI_BACKGROUNDS).flat()]
+ck(used.length === BACKGROUNDS.length && new Set(used).size === used.length && BACKGROUNDS.every((b) => used.includes(b.file)), `본게임 배경 ${BACKGROUNDS.length}개를 겹치지 않게 모두 나눠 씀`)
+ck(used.every((f) => fs.existsSync(path.join(__dirname, '../public/assets/mp4', f))), '배경 영상 파일이 모두 있음')
+ck(G.miniBackground('match', 1) !== G.miniBackground('match', 2) && G.miniBackground('match', 4) === G.miniBackground('match', 1) && G.miniBackground(null, 1) === G.MINI_HUB_BG, '단계가 올라가면 배경이 바뀌고 3단계마다 다시 처음 배경')
 console.log(res.join('\n'))
 const fails = res.filter((r) => r.startsWith('❌'))
 console.log(`\n=== ${res.length}개 중 실패 ${fails.length}개 ===`)

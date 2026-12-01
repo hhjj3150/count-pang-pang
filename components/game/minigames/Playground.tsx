@@ -2,7 +2,7 @@
 // 🧠 팡팡 두뇌 놀이터: 미니게임 고르기 → 단계 고르기 → 놀이 → 결과
 import { useCallback, useMemo, useState } from "react"
 import { cn } from "@/lib/utils"
-import { MINIGAMES, MINI_COST, MINI_FREE_PER_DAY, type MiniBest, type MiniId, fmtSec } from "@/lib/game/minigames"
+import { MINIGAMES, MINI_COST, MINI_FREE_PER_DAY, type MiniBest, type MiniId, fmtSec, miniBackground } from "@/lib/game/minigames"
 import { MatchGame } from "./MatchGame"
 import { MazeGame } from "./MazeGame"
 import { ParkingGame } from "./ParkingGame"
@@ -58,12 +58,19 @@ export function Playground({
     [game, stage, onFinish],
   )
 
+  // 🏞️ 배경 영상: 놀이 중·결과는 그 단계 배경, 단계 고르기는 깬 다음 단계 배경, 첫 화면은 기본 배경
+  const bg = miniBackground(game, playing || result ? stage : Math.min(cleared + 1, info?.stages ?? 1))
   const costText = freeLeft > 0 ? `오늘 무료 ${freeLeft}판 남음` : `한 판 ${MINI_COST}P`
   const Game = game ? GAMES[game] : null
 
   return (
-    <div data-testid="playground" className="fixed inset-0 z-[75] flex justify-center bg-gradient-to-b from-indigo-600 via-violet-600 to-fuchsia-600">
-      <div className="flex h-full w-full max-w-[440px] flex-col">
+    <div data-testid="playground" data-bg={bg} className="fixed inset-0 z-[75] flex justify-center overflow-hidden bg-indigo-700">
+      <video key={bg} autoPlay loop muted playsInline aria-hidden className="pointer-events-none absolute inset-0 h-full w-full scale-[1.05] object-cover">
+        <source src={`/assets/mp4/${bg}`} type="video/mp4" />
+      </video>
+      {/* 글씨와 게임판이 잘 보이게 살짝 어둡게 */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-indigo-950/60 via-indigo-950/35 to-indigo-950/60" aria-hidden />
+      <div className="relative flex h-full w-full max-w-[440px] flex-col">
         {/* 위쪽 줄 */}
         <div className="flex items-center justify-between px-4 pb-2 pt-4">
           <button

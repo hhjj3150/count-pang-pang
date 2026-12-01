@@ -25,6 +25,17 @@ export const PARKING_SLOTS = [6, 6, 8, 8, 9, 9] // 주차 칸 수
 export const PUZZLE_SIZE = [2, 3, 3, 4] // 가로·세로 조각 수 (2 → 4조각)
 export const MAZE_SIZE = [5, 6, 7, 8, 10] // 미로 가로·세로 칸 수
 
+// 🏞️ 배경: 본게임 배경 영상 13개를 나눠 씀 (게임마다 3개, 단계가 올라갈 때마다 바뀜 / 놀이터 첫 화면은 기본 배경)
+export const MINI_HUB_BG = "가로수드라이브.mp4"
+export const MINI_BACKGROUNDS: Record<MiniId, string[]> = {
+  match: ["아이스크림과캔디.mp4", "벚꽃드라이브.mp4", "황금의나라.mp4"],
+  parking: ["한밤의도심.mp4", "지하도시.mp4", "우주도시.mp4"],
+  puzzle: ["해변의드라이브.mp4", "단풍길.mp4", "눈오는산속.mp4"],
+  maze: ["사막의질주.mp4", "스핑크스로드.mp4", "화산과용암.mp4"],
+}
+export const miniBackground = (id: MiniId | null, stage: number) =>
+  id ? MINI_BACKGROUNDS[id][(Math.max(1, stage) - 1) % MINI_BACKGROUNDS[id].length] : MINI_HUB_BG
+
 // 카트 그림 (놀이터용)
 export const KART_IMAGES = KARTS.filter((k) => k.file).map((k) => ({ id: k.id, name: k.name, src: lightImg("karts", k.file as string, "sm") }))
 
