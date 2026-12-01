@@ -1,0 +1,112 @@
+// 🧠 팡팡 두뇌 놀이터: 카운터 팡팡 안의 작은 두뇌 게임 4종 (사용자 결정)
+//  - 카드 짝 맞추기(기억력) · 주차 순서 기억(순서 기억) · 카트 조각 퍼즐(공간 지각) · 카트 미로 탈출(계획력)
+//  - 한 판 200P, 하루 무료 1판, 부모님이 하루 최대 판수를 정할 수 있음
+//  - 결과로 포인트를 돌려주지 않음 (내기처럼 보이지 않게). 보상은 단계 열기·최고 기록
+//  - 운으로 정해지는 게임(룰렛·뽑기 등)은 넣지 않음
+import { KARTS } from "./items"
+import { lightImg } from "./utils"
+
+export type MiniId = "match" | "parking" | "puzzle" | "maze"
+export const MINI_COST = 200 // 한 판 비용 (P)
+export const MINI_FREE_PER_DAY = 1 // 하루 무료 판수
+
+export const MINIGAMES: { id: MiniId; name: string; icon: string; skill: string; desc: string; stages: number }[] = [
+  { id: "match", name: "카드 짝 맞추기", icon: "🃏", skill: "기억력", desc: "뒤집힌 카트 카드의 짝을 모두 찾아요", stages: 5 },
+  { id: "parking", name: "주차 순서 기억", icon: "🅿️", skill: "순서 기억", desc: "카트들이 주차한 순서대로 눌러요", stages: 6 },
+  { id: "puzzle", name: "카트 조각 퍼즐", icon: "🧩", skill: "공간 지각", desc: "섞인 조각을 바꿔서 카트 그림을 맞춰요", stages: 4 },
+  { id: "maze", name: "카트 미로 탈출", icon: "🌀", skill: "계획력", desc: "길을 그려 카트를 깃발까지 데려가요", stages: 5 },
+]
+
+// 단계별 설정
+export const MATCH_PAIRS = [3, 4, 6, 8, 10] // 카드 짝 수
+export const MATCH_COLS = [3, 4, 4, 4, 4] // 한 줄 카드 수
+export const PARKING_CARS = [3, 4, 5, 6, 7, 8] // 주차하는 카트 수
+export const PARKING_SLOTS = [6, 6, 8, 8, 9, 9] // 주차 칸 수
+export const PUZZLE_SIZE = [2, 3, 3, 4] // 가로·세로 조각 수 (2 → 4조각)
+export const MAZE_SIZE = [5, 6, 7, 8, 10] // 미로 가로·세로 칸 수
+
+// 카트 그림 (놀이터용)
+export const KART_IMAGES = KARTS.filter((k) => k.file).map((k) => ({ id: k.id, name: k.name, src: lightImg("karts", k.file as string, "sm") }))
+
+// 하루 놀이 기록·최고 기록 (SaveData)
+export interface MiniDay {
+  date: string
+  plays: number // 오늘 시작한 판 수
+  free: number // 오늘 쓴 무료 판 수
+}
+export type MiniBest = Partial<Record<MiniId, { cleared: number; best: Record<number, number> }>> // cleared: 깬 가장 높은 단계, best: 단계 → 최고 기록(ms)
+
+export function shuffle<T>(arr: T[], rnd: () => number = Math.random): T[] {
+  const a = [...arr]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+// 한 판을 깼을 때 최고 기록 갱신 (새 기록이면 isNew)
+export function recordMini(best: MiniBest, id: MiniId, stage: number, ms: number): { best: MiniBest; isNew: boolean; prev: number | null } {
+  const cur = best[id] ?? { cleared: 0, best: {} }
+  const prev = cur.best[stage] ?? null
+  const isNew = prev === null || ms < prev
+  return {
+    best: { ...best, [id]: { cleared: Math.max(cur.cleared, stage), best: isNew ? { ...cur.best, [stage]: ms } : cur.best } },
+    isNew,
+    prev,
+  }
+}
+
+// 오늘 한 판 할 수 있는지 (부모님 하루 제한 → 무료 → 포인트 순)
+export function miniGate(day: MiniDay, points: number, limit: number | null): { ok: boolean; free: boolean; reason?: string } {
+  if (limit !== null && day.plays >= limit) return { ok: false, free: false, reason: `오늘은 여기까지! 부모님이 정한 하루 ${limit}판을 다 했어요 😊` }
+  if (day.free < MINI_FREE_PER_DAY) return { ok: true, free: true }
+  if (points < MINI_COST) return { ok: false, free: false, reason: `포인트가 부족해요 (한 판 ${MINI_COST}P) · 공부 게임으로 포인트를 모아 오세요! 🚗` }
+  return { ok: true, free: false }
+}
+
+// 🌀 미로 만들기: 칸마다 [위, 오른쪽, 아래, 왼쪽] 벽이 있는지. 모든 칸이 이어진 '정답 길이 하나뿐인' 미로
+export type MazeCell = [boolean, boolean, boolean, boolean]
+export function makeMaze(n: number, rnd: () => number = Math.random): MazeCell[][] {
+  const cells: MazeCell[][] = Array.from({ length: n }, () => Array.from({ length: n }, () => [true, true, true, true] as MazeCell))
+  const seen = Array.from({ length: n }, () => Array(n).fill(false))
+  const dirs = [
+    [-1, 0, 0, 2], // 위: 내 0번 벽, 이웃 2번 벽
+    [0, 1, 1, 3], // 오른쪽
+    [1, 0, 2, 0], // 아래
+    [0, -1, 3, 1], // 왼쪽
+  ] as const
+  const stack: [number, number][] = [[0, 0]]
+  seen[0][0] = true
+  while (stack.length) {
+    const [r, c] = stack[stack.length - 1]
+    const next = shuffle([...dirs], rnd).find(([dr, dc]) => {
+      const nr = r + dr, nc = c + dc
+      return nr >= 0 && nr < n && nc >= 0 && nc < n && !seen[nr][nc]
+    })
+    if (!next) {
+      stack.pop()
+      continue
+    }
+    const [dr, dc, w, nw] = next
+    const nr = r + dr, nc = c + dc
+    cells[r][c][w] = false
+    cells[nr][nc][nw] = false
+    seen[nr][nc] = true
+    stack.push([nr, nc])
+  }
+  return cells
+}
+// 두 칸 사이가 열려 있는지 (이웃 칸끼리만)
+export function canMove(maze: MazeCell[][], from: [number, number], to: [number, number]): boolean {
+  const [r, c] = from, [nr, nc] = to
+  const n = maze.length
+  if (nr < 0 || nc < 0 || nr >= n || nc >= n) return false
+  if (nr === r - 1 && nc === c) return !maze[r][c][0]
+  if (nr === r && nc === c + 1) return !maze[r][c][1]
+  if (nr === r + 1 && nc === c) return !maze[r][c][2]
+  if (nr === r && nc === c - 1) return !maze[r][c][3]
+  return false
+}
+
+export const fmtSec = (ms: number) => `${(ms / 1000).toFixed(1)}초`

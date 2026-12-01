@@ -22,6 +22,9 @@ import { MISSION_BONUS, MISSION_REWARD, type MissionDay, type MissionId, applyGa
 import { getAutoLogin, getSupabase, setAutoLogin } from "@/lib/supabase"
 import { fetchRanking, type ServerRankRow } from "@/lib/game/cloud"
 import { GuardianLink } from "@/components/game/GuardianLink"
+import { Playground } from "@/components/game/minigames/Playground"
+import type { MiniResult } from "@/components/game/minigames/types"
+import { MINI_FREE_PER_DAY, MINI_COST, type MiniBest, type MiniDay, type MiniId, miniGate, recordMini } from "@/lib/game/minigames"
 
 /* =========================================================================
    카운터 팡팡 — 아이부터 어른까지 즐기는 번호판 두뇌 계산 모바일 웹 게임
@@ -524,6 +527,9 @@ export default function CounterPangPang() {
         setAttData(d.attendance && d.attendance.lastMonday === monday ? d.attendance : { date: "", weekCount: 0, lastMonday: monday })
         if (d.invite) setInvite(d.invite)
         if (typeof d.inviteRewarded === "number") setInviteRewarded(d.inviteRewarded)
+        if (d.miniDay && d.miniDay.date === today()) setMiniDay(d.miniDay)
+        if (d.miniBest) setMiniBest(d.miniBest)
+        if (typeof d.miniLimit === "number" || d.miniLimit === null) setMiniLimit(d.miniLimit ?? null)
         // 📋 오늘의 미션: 불러오면서 만들어 둠 (앱을 켜기만 했는데 '내용이 바뀐 것'으로 보이지 않게)
         if (d.missions && d.missions.date === today() && Array.isArray(d.missions.picks)) setMissionDay(d.missions)
         else {
@@ -579,6 +585,11 @@ export default function CounterPangPang() {
 
   // 📋 오늘의 미션 (lib/game/missions.ts) — 날짜가 바뀌면 새로 만듦
   const [missionDay, setMissionDay] = useState<MissionDay | null>(null);
+  // 🧠 팡팡 두뇌 놀이터 (lib/game/minigames.ts)
+  const [showPlayground, setShowPlayground] = useState(false);
+  const [miniDay, setMiniDay] = useState<MiniDay>({ date: "", plays: 0, free: 0 });
+  const [miniBest, setMiniBest] = useState<MiniBest>({});
+  const [miniLimit, setMiniLimit] = useState<number | null>(null);
   const [showMissions, setShowMissions] = useState(false);
   const missionGenRef = useRef<() => MissionDay>(() => newMissionDay(today(), { stats: EMPTY_STATS, unlocked: 0, records: {} }));
   missionGenRef.current = () => newMissionDay(today(), { stats: learnStats, unlocked, records });
@@ -612,6 +623,36 @@ export default function CounterPangPang() {
     setPoints((p) => p + m.reward);
     flashToast(`${m.icon} 미션 완료! +${m.reward}P`);
   };
+  // 🧠 두뇌 놀이터: 한 판 시작(무료 → 포인트), 결과 기록
+  const miniToday: MiniDay = miniDay.date === today() ? miniDay : { date: today(), plays: 0, free: 0 };
+  const miniFreeLeft = Math.max(0, MINI_FREE_PER_DAY - miniToday.free);
+  const miniPlaysLeft = miniLimit === null ? null : Math.max(0, miniLimit - miniToday.plays);
+  const startMini = (_id: MiniId, _stage: number) => {
+    const gate = miniGate(miniToday, points, miniLimit);
+    if (!gate.ok) {
+      flashToast(gate.reason ?? "지금은 할 수 없어요");
+      return false;
+    }
+    if (gate.free) setMiniDay({ ...miniToday, plays: miniToday.plays + 1, free: miniToday.free + 1 });
+    else {
+      setPoints((p) => p - MINI_COST);
+      setMiniDay({ ...miniToday, plays: miniToday.plays + 1 });
+      flashToast(`두뇌 놀이 한 판 -${MINI_COST}P`);
+    }
+    return true;
+  };
+  const miniBestRef = useRef(miniBest);
+  miniBestRef.current = miniBest;
+  const finishMini = useCallback((id: MiniId, stage: number, r: MiniResult) => {
+    const prev = miniBestRef.current[id]?.best[stage] ?? null;
+    if (!r.cleared) return { isNew: false, prev };
+    const rec = recordMini(miniBestRef.current, id, stage, r.ms);
+    setMiniBest(rec.best);
+    return { isNew: rec.isNew, prev: rec.prev };
+  }, []);
+  // 👨‍👩‍👧 부모님 설정: 두뇌 놀이터 하루 최대 판수 (바꿀 때 어른 확인 문제)
+  const [limitAsk, setLimitAsk] = useState<{ value: number | null; a: number; b: number; input: string } | null>(null);
+
   const claimMissionBonus = () => {
     if (!missionToday || missionToday.bonus || !missionList.every((m) => m.claimed)) return;
     sfxClick();
@@ -632,7 +673,7 @@ export default function CounterPangPang() {
       lifetimePoints, monthlyPoints, monthlyDate,
       ownedCars, equippedCar, ownedBgs, equippedBg, ownedEmoticons,
       heartBuy: heartBuyData, attendance: attData, invite, inviteRewarded, daily, monthBest: monthBestData,
-      stats: learnStats, showGuide, lastLevel: chosenLevel, cloudUserId, missions: missionDay ?? undefined,
+      stats: learnStats, showGuide, lastLevel: chosenLevel, cloudUserId, missions: missionDay ?? undefined, miniDay, miniBest, miniLimit,
     };
     // 내용이 실제로 바뀌었을 때만 저장 시각을 새로 (앱을 켜기만 해도 '최신 기록'이 되지 않게)
     const body = JSON.stringify(data);
@@ -642,7 +683,7 @@ export default function CounterPangPang() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...data, savedAt: savedAtRef.current || undefined }));
     if (changed) cloudNotifyRef.current();
   }, [loaded, cloudUserId, nickname, hearts, heartDate, unlocked, records, muted, points, lifetimePoints, monthlyPoints, monthlyDate, birthYear, cashExchangeMonth, premium,
-      ownedCars, equippedCar, ownedBgs, equippedBg, ownedEmoticons, heartBuyData, attData, invite, inviteRewarded, daily, monthBestData, learnStats, showGuide, chosenLevel, missionDay]);
+      ownedCars, equippedCar, ownedBgs, equippedBg, ownedEmoticons, heartBuyData, attData, invite, inviteRewarded, daily, monthBestData, learnStats, showGuide, chosenLevel, missionDay, miniDay, miniBest, miniLimit]);
   const recordAnswer = (logicLevel: number, isCorrect: boolean) => {
     const day = today();
     setLearnStats((st) => {
@@ -708,12 +749,12 @@ export default function CounterPangPang() {
     }
     window.location.replace("/");
   };
-  const stateRef = useRef({ showVault, showAttendance, previewItem, screen, exitPhase, showMyPage, showPromotionModal, quitConfirm, showTutorial, showRecords, guideLevel, confirmDelete, showMissions });
+  const stateRef = useRef({ showVault, showAttendance, previewItem, screen, exitPhase, showMyPage, showPromotionModal, quitConfirm, showTutorial, showRecords, guideLevel, confirmDelete, showMissions, showPlayground });
   const isPopRef = useRef(false); // 브라우저 뒤로가기 타이머 (무한 루프 방지용)
   
   useEffect(() => {
-    stateRef.current = { showVault, showAttendance, previewItem, screen, exitPhase, showMyPage, showPromotionModal, quitConfirm, showTutorial, showRecords, guideLevel, confirmDelete, showMissions };
-  }, [showVault, showAttendance, previewItem, screen, exitPhase, showMyPage, showPromotionModal, quitConfirm, showTutorial, showRecords, guideLevel, confirmDelete, showMissions]);
+    stateRef.current = { showVault, showAttendance, previewItem, screen, exitPhase, showMyPage, showPromotionModal, quitConfirm, showTutorial, showRecords, guideLevel, confirmDelete, showMissions, showPlayground };
+  }, [showVault, showAttendance, previewItem, screen, exitPhase, showMyPage, showPromotionModal, quitConfirm, showTutorial, showRecords, guideLevel, confirmDelete, showMissions, showPlayground]);
 
   // 1. 초기 진입 시 기본 방어막 1개 생성
   useEffect(() => {
@@ -731,10 +772,10 @@ export default function CounterPangPang() {
   // 3. 팝업이 뜰 때 히스토리 쌓기 (🌟 팝업에서 튕기는 현상 완벽 해결!)
   useEffect(() => {
     if (isPopRef.current) return;
-    if (exitPhase || showVault || showAttendance || previewItem || showMyPage || showTutorial || showRecords || showMissions || guideLevel !== null || confirmDelete) {
+    if (exitPhase || showVault || showAttendance || previewItem || showMyPage || showTutorial || showRecords || showMissions || showPlayground || guideLevel !== null || confirmDelete) {
       window.history.pushState(null, "", window.location.href);
     }
-  }, [exitPhase, showVault, showAttendance, previewItem, showMyPage, showTutorial, showRecords, guideLevel, confirmDelete, showMissions]);
+  }, [exitPhase, showVault, showAttendance, previewItem, showMyPage, showTutorial, showRecords, guideLevel, confirmDelete, showMissions, showPlayground]);
 
   // 4. 진짜 뒤로가기를 눌렀을 때의 동작 흐름
   useEffect(() => {
@@ -764,6 +805,8 @@ export default function CounterPangPang() {
         setShowRecords(false);
       } else if (current.showMissions) {
         setShowMissions(false);
+      } else if (current.showPlayground) {
+        setShowPlayground(false);
       } else if (current.showVault) {
         setShowVault(false);
       } else if (current.showAttendance) {
@@ -1721,6 +1764,20 @@ export default function CounterPangPang() {
                   )}
                 </button>
               )}
+              {/* 🧠 팡팡 두뇌 놀이터 버튼 */}
+              <button
+                type="button"
+                data-testid="playground-button"
+                onClick={() => { sfxClick(); setShowPlayground(true) }}
+                className="relative z-10 mb-3 flex w-full items-center gap-2 rounded-2xl bg-gradient-to-r from-fuchsia-500 to-violet-500 p-3 text-left shadow-md ring-1 ring-fuchsia-300 active:scale-[0.98]"
+              >
+                <span style={lfs(30)}>🧠</span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-black text-white" style={lfs(16)}>팡팡 두뇌 놀이터</p>
+                  <p className="font-bold text-white/85" style={lfs(12)}>짝 맞추기 · 주차 기억 · 조각 퍼즐 · 미로 탈출</p>
+                </div>
+                <span className="flex-none rounded-full bg-white px-2.5 py-1.5 font-black text-violet-600 shadow" style={lfs(13)}>{miniFreeLeft > 0 ? "무료 1판" : `${MINI_COST}P`}</span>
+              </button>
               {/* 🏆 랭킹 버튼 (월간 포인트 · Lv.11 · 12 · 13 · 합산) */}
               <button
                 type="button"
@@ -2293,6 +2350,20 @@ export default function CounterPangPang() {
             />
           )}
 {/* ============================ 🏆 랭킹 창 ============================ */}
+          {/* 🧠 팡팡 두뇌 놀이터 */}
+          {showPlayground && (
+            <Playground
+              best={miniBest}
+              freeLeft={miniFreeLeft}
+              playsLeft={miniPlaysLeft}
+              onStart={startMini}
+              onFinish={finishMini}
+              onClose={() => setShowPlayground(false)}
+              sfxClick={sfxClick}
+              sfxRight={sfxRight}
+              sfxWrong={sfxWrong}
+            />
+          )}
           {/* 📋 오늘의 미션 창 */}
           {showMissions && missionToday && (
             <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm" onClick={() => setShowMissions(false)}>
@@ -2697,6 +2768,59 @@ export default function CounterPangPang() {
                       </button>
                     ))}
                   </div>
+                </div>
+                {/* 👨‍👩‍👧 부모님 설정: 두뇌 놀이터 하루 최대 판수 */}
+                <div data-testid="mini-limit" className="rounded-xl bg-violet-50 px-4 py-2.5 ring-1 ring-violet-200">
+                  <p className="text-sm font-black text-violet-800">🧠 두뇌 놀이터 하루 최대 <span className="text-[11px] font-bold text-violet-500">(부모님 설정)</span></p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {([null, 1, 2, 3, 5] as (number | null)[]).map((v) => (
+                      <button
+                        key={String(v)}
+                        type="button"
+                        onClick={() => {
+                          sfxClick();
+                          if (v === miniLimit) return;
+                          const a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4);
+                          setLimitAsk({ value: v, a, b, input: "" });
+                        }}
+                        className={cn("rounded-full px-3 py-1.5 text-xs font-black ring-1", miniLimit === v ? "bg-violet-500 text-white ring-violet-500" : "bg-white text-violet-700 ring-violet-300")}
+                      >
+                        {v === null ? "제한 없음" : `${v}판`}
+                      </button>
+                    ))}
+                  </div>
+                  {limitAsk && (
+                    <div className="mt-2 rounded-lg bg-white p-2.5 ring-1 ring-violet-200">
+                      <p className="text-xs font-black text-violet-800">어른 확인: {limitAsk.a} × {limitAsk.b} = ?</p>
+                      <div className="mt-1.5 flex gap-1.5">
+                        <input
+                          aria-label="어른 확인 답"
+                          inputMode="numeric"
+                          value={limitAsk.input}
+                          onChange={(e) => setLimitAsk({ ...limitAsk, input: e.target.value.replace(/\D/g, "") })}
+                          className="w-20 rounded-lg px-2 py-1.5 text-sm font-bold text-slate-800 ring-1 ring-violet-300"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (Number(limitAsk.input) === limitAsk.a * limitAsk.b) {
+                              sfxClick();
+                              setMiniLimit(limitAsk.value);
+                              setLimitAsk(null);
+                              flashToast(limitAsk.value === null ? "두뇌 놀이터 하루 제한을 없앴어요" : `두뇌 놀이터를 하루 ${limitAsk.value}판까지로 정했어요`);
+                            } else {
+                              sfxWrong();
+                              flashToast("답이 달라요. 부모님께 부탁해 주세요 🙂");
+                            }
+                          }}
+                          className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-black text-white"
+                        >
+                          확인
+                        </button>
+                        <button type="button" onClick={() => setLimitAsk(null)} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-500">취소</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"

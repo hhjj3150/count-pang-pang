@@ -1,0 +1,142 @@
+// 🧠 두뇌 놀이터 브라우저 점검: 4가지 게임을 실제로 끝까지 해 보고, 비용·무료·부모님 제한·기록 확인
+const H = require('./helpers')
+const { sleep } = H
+const res = []; const errs = []
+const ck = (ok, m) => res.push((ok ? '✅ ' : '❌ ') + m)
+const SHOT = process.env.SHOT_DIR || '/tmp'
+
+async function openGame(p, id, stage) {
+  await p.locator(`[data-game="${id}"]`).click(); await sleep(300)
+  await p.locator(`[data-stage="${stage}"]`).click(); await sleep(500)
+}
+async function backToHub(p) {
+  for (let i = 0; i < 3 && !(await p.locator('[data-game="match"]').isVisible().catch(() => false)); i++) {
+    await p.getByTestId('playground').getByRole('button', { name: /^←/ }).click(); await sleep(300)
+  }
+}
+async function playMatch(p) {
+  const cards = await p.locator('[data-card]').evaluateAll((els) => els.map((e) => e.getAttribute('data-card')))
+  const done = new Set()
+  for (let i = 0; i < cards.length; i++) {
+    if (done.has(i)) continue
+    const j = cards.findIndex((c, k) => k !== i && c === cards[i])
+    await p.locator('[data-card]').nth(i).click(); await sleep(120)
+    await p.locator('[data-card]').nth(j).click(); await sleep(650)
+    done.add(i); done.add(j)
+  }
+}
+async function playParking(p) {
+  await p.locator('[data-testid="parking-lot"][data-phase="answer"]').waitFor({ timeout: 20000 })
+  const slots = await p.locator('[data-slot]').evaluateAll((els) => els.map((e) => [+e.getAttribute('data-slot'), +e.getAttribute('data-order')]))
+  const order = slots.filter(([, o]) => o >= 0).sort((a, b) => a[1] - b[1])
+  for (const [s] of order) { await p.locator(`[data-slot="${s}"]`).click(); await sleep(150) }
+}
+async function playPuzzle(p) {
+  for (let k = 0; k < 40; k++) {
+    const t = await p.locator('[data-pos]').evaluateAll((els) => els.map((e) => +e.getAttribute('data-piece')))
+    const i = t.findIndex((v, pos) => v !== pos)
+    if (i < 0) break
+    const j = t.indexOf(i)
+    await p.locator(`[data-pos="${i}"]`).click(); await sleep(80)
+    await p.locator(`[data-pos="${j}"]`).click(); await sleep(120)
+  }
+}
+async function playMaze(p) {
+  const cells = await p.locator('[data-cell]').evaluateAll((els) => els.map((e) => [e.getAttribute('data-cell'), e.getAttribute('data-w')]))
+  const n = Math.round(Math.sqrt(cells.length)); const W = Object.fromEntries(cells)
+  const D = [[-1, 0, 0, '위'], [0, 1, 1, '오른쪽'], [1, 0, 2, '아래'], [0, -1, 3, '왼쪽']]
+  const prev = { '0,0': null }; const q = [[0, 0]]
+  while (q.length) {
+    const [r, c] = q.shift()
+    for (const [dr, dc, w, name] of D) {
+      const key = `${r + dr},${c + dc}`
+      if (W[`${r},${c}`][w] === '0' && !(key in prev)) { prev[key] = [`${r},${c}`, name]; q.push([r + dr, c + dc]) }
+    }
+  }
+  const path = []; let cur = `${n - 1},${n - 1}`
+  while (prev[cur]) { path.unshift(prev[cur][1]); cur = prev[cur][0] }
+  for (const name of path) { await p.getByRole('button', { name, exact: true }).click(); await sleep(40) }
+  return path.length
+}
+const resultText = (p) => p.getByTestId('mini-result').innerText()
+
+;(async () => {
+  const b = await H.newBrowser(); const p = await H.newPage(b, 390, 844, errs)
+  await H.seed(p, H.baseSave({ points: 1000 }), H.doneDaily()); await H.enterLobby(p)
+  ck(/무료 1판/.test(await p.getByTestId('playground-button').innerText()), 'P1 로비에 두뇌 놀이터 버튼 (오늘 무료 1판)')
+  await p.getByTestId('playground-button').click(); await sleep(400)
+  ck(await p.locator('[data-game]').count() === 4, 'P2 놀이터에 게임 4가지')
+  await p.screenshot({ path: SHOT + '/playground.png' })
+
+  // 🃏 카드 짝 맞추기
+  await openGame(p, 'match', 1)
+  ck(await p.locator('[data-card]').count() === 6, 'M1 카드 짝 맞추기 1단계: 카드 6장(3쌍)')
+  await playMatch(p); await p.getByTestId('mini-result').waitFor()
+  let s = await H.getSave(p)
+  ck(/1단계 성공/.test(await resultText(p)) && s.miniBest.match.cleared === 1 && s.miniDay.free === 1 && (await H.wallet(p).catch(() => ({ P: s.points }))).P === 1000, 'M2 1단계 성공 · 무료 판 사용 · 포인트 그대로')
+  await p.getByRole('button', { name: '다음 단계 ▶' }).click(); await sleep(500)
+  s = await H.getSave(p)
+  ck(s.points === 800 && await p.locator('[data-card]').count() === 8, 'M3 다음 단계(4쌍)는 200P')
+  await p.screenshot({ path: SHOT + '/match.png' })
+  await playMatch(p); await p.getByTestId('mini-result').waitFor()
+  ck((await H.getSave(p)).miniBest.match.cleared === 2, 'M4 2단계 성공 기록')
+
+  // 🅿️ 주차 순서 기억
+  await backToHub(p); await openGame(p, 'parking', 1)
+  await p.screenshot({ path: SHOT + '/parking_show.png' })
+  await playParking(p); await p.getByTestId('mini-result').waitFor()
+  ck(/1단계 성공/.test(await resultText(p)), 'K1 주차 순서 기억 1단계: 순서대로 누르면 성공')
+  await p.getByRole('button', { name: '다시 하기' }).click(); await sleep(300)
+  await p.locator('[data-testid="parking-lot"][data-phase="answer"]').waitFor({ timeout: 20000 })
+  const sl = await p.locator('[data-slot]').evaluateAll((els) => els.map((e) => [+e.getAttribute('data-slot'), +e.getAttribute('data-order')]))
+  const wrong = sl.filter(([, o]) => o > 0).map(([x]) => x)
+  for (const x of wrong.slice(0, 2)) { await p.locator(`[data-slot="${x}"]`).click(); await sleep(200) }
+  await p.getByTestId('mini-result').waitFor()
+  ck(/아쉬워요/.test(await resultText(p)), 'K2 순서를 두 번 틀리면 실패')
+
+  // 🧩 카트 조각 퍼즐
+  await backToHub(p); await openGame(p, 'puzzle', 1)
+  ck(await p.locator('[data-pos]').count() === 4, 'Z1 조각 퍼즐 1단계: 4조각')
+  await p.screenshot({ path: SHOT + '/puzzle.png' })
+  await playPuzzle(p); await p.getByTestId('mini-result').waitFor()
+  ck(/1단계 성공/.test(await resultText(p)), 'Z2 조각을 바꿔 맞추면 성공')
+
+  // 🌀 카트 미로 탈출
+  await backToHub(p); await openGame(p, 'maze', 1)
+  ck(await p.locator('[data-cell]').count() === 25, 'Z3 미로 1단계: 5×5')
+  await p.screenshot({ path: SHOT + '/maze.png' })
+  const steps = await playMaze(p); await p.getByTestId('mini-result').waitFor()
+  ck(/1단계 성공/.test(await resultText(p)), `Z4 화살표로 깃발까지 가면 성공 (${steps}칸)`)
+
+  // 비용·기록 정리
+  s = await H.getSave(p)
+  ck(s.points === 1000 - 200 * 5 && s.miniDay.plays === 6, `C1 무료 1판 + 5판×200P (남은 ${s.points}P, 오늘 ${s.miniDay.plays}판)`)
+  await backToHub(p)
+  await openGame(p, 'match', 1); await sleep(300)
+  ck(/포인트가 부족해요/.test(await p.locator('body').innerText()) && !(await p.locator('[data-card]').count()), 'C2 포인트가 모자라면 시작 안 됨')
+  await p.goBack(); await sleep(400)
+  ck(!(await p.getByTestId('playground').isVisible().catch(() => false)), 'C3 뒤로가기로 놀이터 닫힘')
+
+  // 👨‍👩‍👧 부모님 하루 제한
+  await H.seed(p, H.baseSave({ points: 5000 }), H.doneDaily()); await H.enterLobby(p)
+  await p.getByRole('button', { name: '⚙️ 관리' }).click(); await sleep(400)
+  const ml = p.getByTestId('mini-limit')
+  await ml.getByRole('button', { name: '1판' }).click(); await sleep(200)
+  await ml.getByLabel('어른 확인 답').fill('1'); await ml.getByRole('button', { name: '확인' }).click(); await sleep(200)
+  const wrongKept = (await H.getSave(p)).miniLimit ?? null
+  const qt = await ml.innerText(); const m = qt.match(/(\d) × (\d)/)
+  await ml.getByLabel('어른 확인 답').fill(String(+m[1] * +m[2])); await ml.getByRole('button', { name: '확인' }).click(); await sleep(300)
+  ck(wrongKept === null && (await H.getSave(p)).miniLimit === 1, 'L1 어른 확인 문제를 맞혀야 하루 제한을 바꿀 수 있음')
+  await p.goBack(); await sleep(300)
+  await p.getByTestId('playground-button').click(); await sleep(300)
+  await openGame(p, 'puzzle', 1); await playPuzzle(p); await p.getByTestId('mini-result').waitFor()
+  await p.getByRole('button', { name: '다시 하기' }).click(); await sleep(300)
+  ck(/부모님이 정한 하루 1판/.test(await p.locator('body').innerText()) && !(await p.locator('[data-pos]').count()), 'L2 하루 1판을 다 하면 더 못 함')
+
+  await b.close()
+  console.log(res.join('\n'))
+  const bad = res.filter((r) => r.startsWith('❌'))
+  console.log(`\n=== ${res.length}개 항목 중 실패 ${bad.length}개 ===`)
+  console.log('화면 오류:', errs.length ? errs.slice(0, 5) : '없음')
+  process.exit(bad.length || errs.length ? 1 : 0)
+})()
