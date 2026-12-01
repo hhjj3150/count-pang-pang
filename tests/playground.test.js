@@ -41,22 +41,54 @@ async function playPuzzle(p) {
     await p.locator(`[data-pos="${j}"]`).click(); await sleep(120)
   }
 }
+// 🌀 쇠공 미로: 가짜 기울기 센서 값을 보내며 쇠공을 정답 길로 몰고 감 (구멍은 정답 길 밖에 있음)
 async function playMaze(p) {
-  const cells = await p.locator('[data-cell]').evaluateAll((els) => els.map((e) => [e.getAttribute('data-cell'), e.getAttribute('data-w')]))
-  const n = Math.round(Math.sqrt(cells.length)); const W = Object.fromEntries(cells)
-  const D = [[-1, 0, 0, '위'], [0, 1, 1, '오른쪽'], [1, 0, 2, '아래'], [0, -1, 3, '왼쪽']]
-  const prev = { '0,0': null }; const q = [[0, 0]]
-  while (q.length) {
-    const [r, c] = q.shift()
-    for (const [dr, dc, w, name] of D) {
-      const key = `${r + dr},${c + dc}`
-      if (W[`${r},${c}`][w] === '0' && !(key in prev)) { prev[key] = [`${r},${c}`, name]; q.push([r + dr, c + dc]) }
+  await p.evaluate(() => { DeviceOrientationEvent.requestPermission = async () => 'granted' }) // 아이폰에서 '허용'을 누른 것처럼
+  await p.getByTestId('maze-start').click(); await sleep(200)
+  return p.evaluate(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+    const board = document.querySelector('[data-testid="maze-board"]')
+    const svg = board.querySelector('svg')
+    const n = +svg.getAttribute('viewBox').split(' ')[2]
+    const wall = new Set([...svg.querySelectorAll('line')].map((l) => [l.getAttribute('x1'), l.getAttribute('y1'), l.getAttribute('x2'), l.getAttribute('y2')].join(',')))
+    const open = (r, c, dr, dc) => {
+      if (dr === -1) return !wall.has([c, r, c + 1, r].join(','))
+      if (dr === 1) return !wall.has([c, r + 1, c + 1, r + 1].join(','))
+      if (dc === -1) return !wall.has([c, r, c, r + 1].join(','))
+      return !wall.has([c + 1, r, c + 1, r + 1].join(','))
     }
-  }
-  const path = []; let cur = `${n - 1},${n - 1}`
-  while (prev[cur]) { path.unshift(prev[cur][1]); cur = prev[cur][0] }
-  for (const name of path) { await p.getByRole('button', { name, exact: true }).click(); await sleep(40) }
-  return path.length
+    const prev = { '0,0': null }; const q = [[0, 0]]
+    while (q.length) {
+      const [r, c] = q.shift()
+      for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const nr = r + dr, nc = c + dc, k = nr + ',' + nc
+        if (nr < 0 || nc < 0 || nr >= n || nc >= n || k in prev || !open(r, c, dr, dc)) continue
+        prev[k] = r + ',' + c; q.push([nr, nc])
+      }
+    }
+    const path = []; let cur = (n - 1) + ',' + (n - 1)
+    while (cur) { path.unshift(cur.split(',').map(Number)); cur = prev[cur] }
+    const send = (gx, gy) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: gy * 45, gamma: gx * 45 }))
+    send(0, 0)
+    let i = 1, last = null, falls = 0
+    for (let t = 0; t < 4000 && i < path.length; t++) {
+      await sleep(25)
+      if (document.querySelector('[data-testid="mini-result"]')) break
+      const [x, y] = board.dataset.ball.split(',').map(Number)
+      const v = last ? [(x - last[0]) / 0.025, (y - last[1]) / 0.025] : [0, 0]
+      last = [x, y]
+      const [r, c] = path[i]
+      const tx = c + 0.5, ty = r + 0.5
+      const dx = tx - x, dy = ty - y, d = Math.hypot(dx, dy)
+      if (d < 0.25) { i++; continue }
+      const sp = Math.min(1.2, d * 2.5)
+      const clamp = (a) => Math.max(-1, Math.min(1, a))
+      send(clamp((dx / d * sp - v[0]) * 0.8), clamp((dy / d * sp - v[1]) * 0.8))
+      if (x < 0.8 && y < 0.8 && i > 3) { falls++; i = 1 } // 구멍에 빠져 처음으로 (거의 없음)
+    }
+    send(0, 0)
+    return { steps: path.length, mode: board.dataset.mode, falls }
+  })
 }
 const resultText = (p) => p.getByTestId('mini-result').innerText()
 
@@ -105,10 +137,10 @@ const resultText = (p) => p.getByTestId('mini-result').innerText()
 
   // 🌀 카트 미로 탈출
   await backToHub(p); await openGame(p, 'maze', 1)
-  ck(await p.locator('[data-cell]').count() === 36, 'Z3 미로 1단계: 6×6')
+  ck(await p.getByTestId('maze-board').locator('svg').getAttribute('viewBox') === '0 0 6 6' && !(await p.locator('[data-hole]').count()), 'Z3 쇠공 미로 1단계: 6×6, 구멍 없음')
   await p.screenshot({ path: SHOT + '/maze.png' })
-  const steps = await playMaze(p); await p.getByTestId('mini-result').waitFor()
-  ck(/1단계 성공/.test(await resultText(p)), `Z4 화살표로 깃발까지 가면 성공 (${steps}칸)`)
+  const mz = await playMaze(p); await p.getByTestId('mini-result').waitFor({ timeout: 60000 })
+  ck(/1단계 성공/.test(await resultText(p)) && mz.mode === 'sensor', `Z4 기울기 센서로 쇠공을 🏁까지 굴리면 성공 (${mz.steps}칸, ${mz.mode})`)
 
   // 📊 내 기록
   await backToHub(p)
