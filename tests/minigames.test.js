@@ -1,0 +1,43 @@
+// 🧠 두뇌 놀이터 규칙 검사 (서버 필요 없음)
+require('./ts-loader')
+const G = require('../lib/game/minigames')
+const res = []
+const ck = (ok, m) => res.push((ok ? '✅ ' : '❌ ') + m)
+
+// 미로: 모든 칸이 이어져 있고(출발 → 도착 가능), 벽 정보가 양쪽에서 일치
+let mazeOk = true
+for (const n of G.MAZE_SIZE) for (let t = 0; t < 30; t++) {
+  const m = G.makeMaze(n)
+  const seen = new Set(['0,0']); const q = [[0, 0]]
+  while (q.length) {
+    const [r, c] = q.shift()
+    for (const [dr, dc] of [[-1, 0], [0, 1], [1, 0], [0, -1]]) {
+      const to = [r + dr, c + dc]
+      if (G.canMove(m, [r, c], to) && !seen.has(to.join())) {
+        if (!G.canMove(m, to, [r, c])) mazeOk = false
+        seen.add(to.join()); q.push(to)
+      }
+    }
+  }
+  if (seen.size !== n * n) mazeOk = false
+}
+ck(mazeOk, '미로 150개: 모든 칸이 이어져 있고 벽이 양쪽에서 같음')
+ck(!G.canMove(G.makeMaze(5), [0, 0], [-1, 0]) && !G.canMove(G.makeMaze(5), [0, 0], [1, 1]), '미로 밖·대각선으로는 못 감')
+// 카드·주차 단계에 필요한 카트 그림 수
+ck(G.KART_IMAGES.length >= Math.max(...G.MATCH_PAIRS, ...G.PARKING_CARS), `카트 그림 ${G.KART_IMAGES.length}종이 가장 어려운 단계에도 충분`)
+ck(G.MINIGAMES.every((g) => ({ match: G.MATCH_PAIRS, parking: G.PARKING_CARS, puzzle: G.PUZZLE_SIZE, maze: G.MAZE_SIZE })[g.id].length === g.stages), '게임별 단계 수와 단계 설정이 맞음')
+// 최고 기록
+let b = {}
+let r1 = G.recordMini(b, 'match', 1, 9000); b = r1.best
+let r2 = G.recordMini(b, 'match', 1, 12000); b = r2.best
+let r3 = G.recordMini(b, 'match', 2, 15000); b = r3.best
+ck(r1.isNew && !r2.isNew && r2.prev === 9000 && b.match.best[1] === 9000 && b.match.cleared === 2, '최고 기록은 더 빠를 때만 바뀌고, 깬 단계는 높은 쪽')
+// 하루 판수: 부모님 제한 → 무료 → 포인트
+const day = (plays, free) => ({ date: 'x', plays, free })
+ck(G.miniGate(day(0, 0), 0, null).free === true, '하루 첫 판은 포인트 없어도 무료')
+ck(!G.miniGate(day(1, 1), 150, null).ok && G.miniGate(day(1, 1), 200, null).ok && !G.miniGate(day(1, 1), 200, null).free, `무료를 쓰면 한 판 ${G.MINI_COST}P (모자라면 못 함)`)
+ck(!G.miniGate(day(3, 1), 99999, 3).ok && G.miniGate(day(2, 1), 99999, 3).ok, '부모님이 정한 하루 판수를 넘으면 못 함')
+console.log(res.join('\n'))
+const fails = res.filter((r) => r.startsWith('❌'))
+console.log(`\n=== ${res.length}개 중 실패 ${fails.length}개 ===`)
+process.exit(fails.length ? 1 : 0)

@@ -3,6 +3,7 @@
 import { MonthBest } from "./records"
 import { LearnStats } from "./stats"
 import type { MissionDay } from "./missions"
+import type { MiniBest, MiniDay } from "./minigames"
 
 export interface SaveData {
   ver?: number // 저장 형식 버전 (SAVE_VERSION)
@@ -33,6 +34,9 @@ export interface SaveData {
   daily?: { date: string; level: number; done: boolean } // 🔥 오늘의 도전
   monthBest?: { month: string; best: MonthBest } // 🏆 이번 달 신기록
   missions?: MissionDay  // 📋 오늘의 미션 (lib/game/missions.ts)
+  miniDay?: MiniDay      // 🧠 두뇌 놀이터 오늘 판 수 (lib/game/minigames.ts)
+  miniBest?: MiniBest    // 🧠 두뇌 놀이터 깬 단계·최고 기록
+  miniLimit?: number | null // 🧠 부모님이 정한 두뇌 놀이터 하루 최대 판수 (null = 제한 없음)
   stats?: LearnStats     // 📊 학습 기록 (부모님 리포트)
   showGuide?: boolean    // 📋 레벨 시작 전 게임 설명 팝업 보기
   lastLevel?: number     // 마지막으로 고른 레벨

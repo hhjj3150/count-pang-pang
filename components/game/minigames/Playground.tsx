@@ -1,0 +1,179 @@
+"use client"
+// 🧠 팡팡 두뇌 놀이터: 미니게임 고르기 → 단계 고르기 → 놀이 → 결과
+import { useCallback, useMemo, useState } from "react"
+import { cn } from "@/lib/utils"
+import { MINIGAMES, MINI_COST, MINI_FREE_PER_DAY, type MiniBest, type MiniId, fmtSec } from "@/lib/game/minigames"
+import { MatchGame } from "./MatchGame"
+import { MazeGame } from "./MazeGame"
+import { ParkingGame } from "./ParkingGame"
+import { PuzzleGame } from "./PuzzleGame"
+import type { MiniResult } from "./types"
+
+const GAMES = { match: MatchGame, parking: ParkingGame, puzzle: PuzzleGame, maze: MazeGame }
+
+export function Playground({
+  best,
+  freeLeft,
+  playsLeft,
+  onStart,
+  onFinish,
+  onClose,
+  sfxClick,
+  sfxRight,
+  sfxWrong,
+}: {
+  best: MiniBest
+  freeLeft: number // 오늘 남은 무료 판
+  playsLeft: number | null // 부모님 제한으로 오늘 남은 판 (제한 없으면 null)
+  onStart: (id: MiniId, stage: number) => boolean // 비용을 내고 시작 (안 되면 false, 안내는 바깥에서)
+  onFinish: (id: MiniId, stage: number, r: MiniResult) => { isNew: boolean; prev: number | null }
+  onClose: () => void
+  sfxClick: () => void
+  sfxRight: () => void
+  sfxWrong: () => void
+}) {
+  const [game, setGame] = useState<MiniId | null>(null)
+  const [stage, setStage] = useState(1)
+  const [playing, setPlaying] = useState(false)
+  const [round, setRound] = useState(0) // 다시 하기마다 새 판
+  const [result, setResult] = useState<(MiniResult & { isNew: boolean; prev: number | null }) | null>(null)
+  const sfx = useMemo(() => ({ click: sfxClick, right: sfxRight, wrong: sfxWrong }), [sfxClick, sfxRight, sfxWrong])
+  const info = MINIGAMES.find((g) => g.id === game)
+  const cleared = game ? best[game]?.cleared ?? 0 : 0
+
+  const start = (st: number) => {
+    if (!game || !onStart(game, st)) return
+    setStage(st)
+    setResult(null)
+    setRound((r) => r + 1)
+    setPlaying(true)
+  }
+  const done = useCallback(
+    (r: MiniResult) => {
+      if (!game) return
+      const rec = onFinish(game, stage, r)
+      setResult({ ...r, ...rec })
+      setPlaying(false)
+    },
+    [game, stage, onFinish],
+  )
+
+  const costText = freeLeft > 0 ? `오늘 무료 ${freeLeft}판 남음` : `한 판 ${MINI_COST}P`
+  const Game = game ? GAMES[game] : null
+
+  return (
+    <div data-testid="playground" className="fixed inset-0 z-[75] flex justify-center bg-gradient-to-b from-indigo-600 via-violet-600 to-fuchsia-600">
+      <div className="flex h-full w-full max-w-[440px] flex-col">
+        {/* 위쪽 줄 */}
+        <div className="flex items-center justify-between px-4 pb-2 pt-4">
+          <button
+            type="button"
+            onClick={() => {
+              sfxClick()
+              if (playing || result) { setPlaying(false); setResult(null) }
+              else if (game) setGame(null)
+              else onClose()
+            }}
+            className="rounded-full bg-white/20 px-3 py-1.5 text-sm font-black text-white active:scale-95"
+          >
+            ← {playing ? "그만하기" : game ? "놀이터" : "로비"}
+          </button>
+          <p className="text-lg font-black text-white">{info ? `${info.icon} ${info.name}` : "🧠 팡팡 두뇌 놀이터"}</p>
+          <span className="w-16" />
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto pb-6 cpp-no-scrollbar">
+          {/* 놀이 중 */}
+          {playing && Game && (
+            <div className="h-full">
+              <p className="mb-2 text-center text-xs font-black text-white/70">{stage}단계</p>
+              <Game key={round} stage={stage} onDone={done} sfx={sfx} />
+            </div>
+          )}
+
+          {/* 결과 */}
+          {!playing && result && info && (
+            <div data-testid="mini-result" className="mx-4 mt-6 rounded-3xl bg-white p-6 text-center shadow-2xl cpp-pop">
+              <p className="text-5xl">{result.cleared ? "🎉" : "😅"}</p>
+              <h2 className="mt-2 text-2xl font-black text-zinc-900">{result.cleared ? `${stage}단계 성공!` : "아쉬워요!"}</h2>
+              {result.note && <p className="mt-1 text-sm font-bold text-zinc-500">{result.note}</p>}
+              {result.cleared && (
+                <p className="mt-3 text-lg font-black text-indigo-600">
+                  ⏱ {fmtSec(result.ms)} {result.isNew ? <span className="text-rose-500">· 최고 기록!</span> : result.prev !== null && <span className="text-sm text-zinc-400">(최고 {fmtSec(result.prev)})</span>}
+                </p>
+              )}
+              <p className="mt-3 text-xs font-bold text-zinc-400">{costText}{playsLeft !== null ? ` · 오늘 ${playsLeft}판 더 할 수 있어요` : ""}</p>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => start(stage)} className="rounded-2xl bg-slate-100 py-3 font-black text-slate-700">다시 하기</button>
+                {result.cleared && stage < info.stages ? (
+                  <button type="button" onClick={() => start(stage + 1)} className="rounded-2xl bg-indigo-500 py-3 font-black text-white">다음 단계 ▶</button>
+                ) : (
+                  <button type="button" onClick={() => { sfxClick(); setResult(null) }} className="rounded-2xl bg-indigo-500 py-3 font-black text-white">단계 고르기</button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 단계 고르기 */}
+          {!playing && !result && info && (
+            <div className="px-4">
+              <div className="rounded-2xl bg-white/15 p-4 text-white">
+                <p className="text-sm font-black">🧠 {info.skill} · {info.desc}</p>
+                <p className="mt-1 text-xs font-bold text-white/80">{costText}{playsLeft !== null ? ` · 오늘 ${playsLeft}판 더 할 수 있어요` : ""}</p>
+              </div>
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                {Array.from({ length: info.stages }, (_, i) => i + 1).map((st) => {
+                  const locked = st > cleared + 1
+                  const rec = game ? best[game]?.best[st] : undefined
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      data-stage={st}
+                      disabled={locked}
+                      onClick={() => start(st)}
+                      className={cn("rounded-2xl p-3 text-center shadow active:scale-95", locked ? "bg-white/20 text-white/50" : "bg-white text-indigo-700")}
+                    >
+                      <p className="text-lg font-black">{locked ? "🔒" : st <= cleared ? "⭐" : "▶"} {st}단계</p>
+                      <p className="mt-0.5 text-[11px] font-bold text-zinc-400">{rec ? fmtSec(rec) : locked ? "앞 단계를 깨요" : "도전!"}</p>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 게임 고르기 */}
+          {!playing && !result && !info && (
+            <div className="px-4">
+              <div className="rounded-2xl bg-white/15 p-3 text-center text-xs font-bold leading-relaxed text-white">
+                공부 게임으로 모은 포인트로 두뇌 게임을 해요! 하루 {MINI_FREE_PER_DAY}판은 무료, 그다음은 한 판 {MINI_COST}P
+                <br />
+                <b>{costText}</b>{playsLeft !== null ? ` · 부모님 설정: 오늘 ${playsLeft}판 더` : ""}
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                {MINIGAMES.map((g) => {
+                  const c = best[g.id]?.cleared ?? 0
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      data-game={g.id}
+                      onClick={() => { sfxClick(); setGame(g.id) }}
+                      className="rounded-3xl bg-white p-4 text-left shadow-lg active:scale-95"
+                    >
+                      <p className="text-4xl">{g.icon}</p>
+                      <p className="mt-2 text-base font-black text-zinc-800">{g.name}</p>
+                      <p className="text-xs font-bold text-violet-500">{g.skill}</p>
+                      <p className="mt-1 text-[11px] font-bold text-zinc-400">{c > 0 ? `⭐ ${c}/${g.stages}단계 깸` : "아직 안 해 봤어요"}</p>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
