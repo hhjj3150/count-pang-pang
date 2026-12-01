@@ -166,7 +166,7 @@ export function Tutorial({ onFinish, onSkip, playClick }: { onFinish: () => void
             <Bubble>
               <p>🛒 로비의 <b>포인트 상점</b>에서 보유 포인트로 아이템을 사요.</p>
               <p className="mt-2">⚙️ 산 카트와 배경은 <b>관리 → 내 차고 · 내 테마</b>에서 장착해요.</p>
-              <p className="mt-2">🧠 로비의 <b>팡팡 두뇌 놀이터</b>: 포인트로 짝 맞추기·주차 기억·조각 퍼즐·미로 탈출을 해요 (하루 1판 무료).</p>
+              <p className="mt-2">🧠 로비의 <b>팡팡 두뇌 놀이터</b>: 포인트로 짝 맞추기·주차 기억·조각 퍼즐·미로 탈출을 해요 (한 판 200P).</p>
               {CASH_ENABLED && <p className="mt-2">🎁 <b>상품권</b> 탭: 모은 캐시로 기프티콘을 바꾸는 곳이에요 (준비 중).</p>}
             </Bubble>
           </>

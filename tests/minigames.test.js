@@ -43,8 +43,7 @@ const failOnly = G.recordMini({}, 'puzzle', 1, 0, false)
 ck(!failOnly.isNew && failOnly.best.puzzle.cleared === 0 && !failOnly.best.puzzle.best[1] && failOnly.best.puzzle.stats[1].tries === 1, '실패만 하면 통과한 단계·최고 기록은 그대로, 도전 1번')
 // 하루 판수: 부모님 제한 → 무료 → 포인트
 const day = (plays, free) => ({ date: 'x', plays, free })
-ck(G.miniGate(day(0, 0), 0, null).free === true, '하루 첫 판은 포인트 없어도 무료')
-ck(!G.miniGate(day(1, 1), 150, null).ok && G.miniGate(day(1, 1), 200, null).ok && !G.miniGate(day(1, 1), 200, null).free, `무료를 쓰면 한 판 ${G.MINI_COST}P (모자라면 못 함)`)
+ck(G.MINI_FREE_PER_DAY === 0 && !G.miniGate(day(0, 0), 150, null).ok && G.miniGate(day(0, 0), 200, null).ok && !G.miniGate(day(0, 0), 200, null).free, `무료 판 없이 첫 판부터 한 판 ${G.MINI_COST}P (모자라면 못 함)`)
 ck(!G.miniGate(day(3, 1), 99999, 3).ok && G.miniGate(day(2, 1), 99999, 3).ok, '부모님이 정한 하루 판수를 넘으면 못 함')
 // 배경: 본게임 배경 13개를 한 번씩 나눠 씀, 파일이 있음, 단계마다 바뀜
 const { BACKGROUNDS } = require('../lib/game/items')

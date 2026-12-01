@@ -1,6 +1,6 @@
 // 🧠 팡팡 두뇌 놀이터: 카운터 팡팡 안의 작은 두뇌 게임 4종 (사용자 결정)
 //  - 카드 짝 맞추기(기억력) · 주차 순서 기억(순서 기억) · 카트 조각 퍼즐(공간 지각) · 카트 미로 탈출(계획력)
-//  - 한 판 200P, 하루 무료 1판, 부모님이 하루 최대 판수를 정할 수 있음
+//  - 한 판 200P (무료 판 없음), 부모님이 하루 최대 판수를 정할 수 있음
 //  - 결과로 포인트를 돌려주지 않음 (내기처럼 보이지 않게). 보상은 단계 열기·최고 기록
 //  - 운으로 정해지는 게임(룰렛·뽑기 등)은 넣지 않음
 import { KARTS } from "./items"
@@ -8,7 +8,7 @@ import { lightImg } from "./utils"
 
 export type MiniId = "match" | "parking" | "puzzle" | "maze"
 export const MINI_COST = 200 // 한 판 비용 (P)
-export const MINI_FREE_PER_DAY = 1 // 하루 무료 판수
+export const MINI_FREE_PER_DAY = 0 // 하루 무료 판수 (사용자 결정: 무료 없이 한 판 200P)
 
 export const MINIGAMES: { id: MiniId; name: string; icon: string; skill: string; desc: string; stages: number }[] = [
   { id: "match", name: "카드 짝 맞추기", icon: "🃏", skill: "기억력", desc: "뒤집힌 카트 카드의 짝을 모두 찾아요", stages: 5 },

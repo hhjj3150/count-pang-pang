@@ -2354,6 +2354,7 @@ export default function CounterPangPang() {
             <Playground
               best={miniBest}
               freeLeft={miniFreeLeft}
+              player={{ badge: myTitle.badge, badgeStyle: myTitle.style, nickname: nickname ?? "", points }}
               playsLeft={miniPlaysLeft}
               onStart={startMini}
               onFinish={finishMini}
