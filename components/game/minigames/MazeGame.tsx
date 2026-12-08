@@ -27,6 +27,7 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
   const [started, setStarted] = useState(false)
   const [mode, setMode] = useState<Mode>("sensor")
   const [falls, setFalls] = useState(0)
+  const [noSensor, setNoSensor] = useState(false) // 기울기 값이 안 와서 손가락 모드로 바뀌었음
   const [falling, setFalling] = useState(false)
   const [elapsed, setElapsed] = useState(0)
 
@@ -53,21 +54,41 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
     if (board) board.dataset.ball = `${pos.current.x.toFixed(3)},${pos.current.y.toFixed(3)}`
   }
 
-  // 기울기 센서
+  // 기울기 센서 (휴대폰마다 다르게 동작하는 부분을 보정)
+  //  - 화면이 가로로 돌아가 있으면 축을 돌려서 맞춤
+  //  - 앞뒤 각도(beta)가 180°를 넘어 -180°로 바뀌는 순간을 이어 줌
+  //  - 값이 떨리는 센서는 부드럽게(평균) 해서 씀
+  //  - 'deviceorientation' 대신 'deviceorientationabsolute'만 주는 휴대폰도 받음
   useEffect(() => {
     if (!started || mode !== "sensor") return
+    gotSensor.current = false
+    const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v / FULL_TILT_DEG))
     const onOri = (e: DeviceOrientationEvent) => {
-      if (e.beta === null || e.gamma === null) return
+      if (e.beta === null || e.gamma === null || Number.isNaN(e.beta)) return
       gotSensor.current = true
       if (!base.current) base.current = { beta: e.beta, gamma: e.gamma }
-      const clamp = (v: number) => Math.max(-1, Math.min(1, v / FULL_TILT_DEG))
-      tilt.current = { x: clamp(e.gamma - base.current.gamma), y: clamp(e.beta - base.current.beta) }
+      const db = wrap(e.beta - base.current.beta), dg = e.gamma - base.current.gamma
+      const angle = (typeof screen !== "undefined" && screen.orientation ? screen.orientation.angle : Number((window as unknown as { orientation?: number }).orientation ?? 0)) || 0
+      let x = dg, y = db
+      if (angle === 90) [x, y] = [db, -dg]
+      else if (angle === 270 || angle === -90) [x, y] = [-db, dg]
+      else if (angle === 180) [x, y] = [-dg, -db]
+      const k = 0.35 // 부드럽게
+      tilt.current = { x: tilt.current.x * (1 - k) + clamp(x) * k, y: tilt.current.y * (1 - k) + clamp(y) * k }
     }
     window.addEventListener("deviceorientation", onOri)
-    // 1.5초 안에 센서 값이 안 오면 손가락 모드로
-    const t = setTimeout(() => { if (!gotSensor.current) setMode("touch") }, 1500)
+    window.addEventListener("deviceorientationabsolute", onOri as EventListener)
+    // 1.5초 안에 센서 값이 안 오면 손가락 모드로 (이유를 화면에 보여 줌)
+    const t = setTimeout(() => {
+      if (!gotSensor.current) {
+        setNoSensor(true)
+        setMode("touch")
+      }
+    }, 1500)
     return () => {
       window.removeEventListener("deviceorientation", onOri)
+      window.removeEventListener("deviceorientationabsolute", onOri as EventListener)
       clearTimeout(t)
     }
   }, [started, mode])
@@ -182,22 +203,38 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
 
   useEffect(draw)
 
-  const start = async () => {
-    sfx.click()
-    // 아이폰: 동작·방향 접근 허용 요청 (버튼을 누를 때만 물어볼 수 있음)
+  // 아이폰: 동작·방향 접근 허용 요청 (버튼을 누를 때만 물어볼 수 있음)
+  //  허용이 안 됐다고 나와도 일단 센서로 해 보고, 1.5초 안에 기울기 값이 안 오면 손가락 모드로 바뀜
+  const askSensor = async () => {
     const D = typeof window !== "undefined" ? (window as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent : undefined
-    let m: Mode = "sensor" // 먼저 센서로 해 보고, 1.5초 안에 기울기 값이 안 오면 손가락 모드로 바뀜
     if (D?.requestPermission) {
       try {
-        m = (await D.requestPermission()) === "granted" ? "sensor" : "touch"
+        await D.requestPermission()
       } catch {
-        m = "touch"
+        /* 센서 값이 안 오면 손가락 모드로 바뀜 */
       }
     }
+  }
+  const start = async (want: Mode) => {
+    sfx.click()
+    if (want === "sensor") await askSensor()
     base.current = null
-    setMode(m)
+    tilt.current = { x: 0, y: 0 }
+    setNoSensor(false)
+    setMode(want)
     startAt.current = performance.now()
     setStarted(true)
+  }
+  // 게임 중에 바꾸기
+  const switchMode = async () => {
+    sfx.click()
+    tilt.current = { x: 0, y: 0 }
+    if (mode === "touch") {
+      await askSensor()
+      base.current = null
+      setNoSensor(false)
+      setMode("sensor")
+    } else setMode("touch")
   }
 
   // 손가락 모드: 누른 곳에서 끄는 방향·거리만큼 기울이기
@@ -222,7 +259,12 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
         <span>⏱ {(elapsed / 1000).toFixed(1)}초</span>
         <span>🕳️ 빠짐 {falls}번</span>
         {started && mode === "sensor" && (
-          <button type="button" onClick={() => { sfx.click(); base.current = null }} className="rounded-full bg-white/25 px-2.5 py-1 text-xs">⟲ 기준 다시 잡기</button>
+          <button type="button" onClick={() => { sfx.click(); base.current = null }} className="rounded-full bg-white/25 px-2.5 py-1 text-xs">⟲ 기준</button>
+        )}
+        {started && (
+          <button type="button" data-testid="maze-switch" onClick={switchMode} className="rounded-full bg-white/25 px-2.5 py-1 text-xs">
+            {mode === "sensor" ? "👆 손가락으로" : "📱 기울기로"}
+          </button>
         )}
       </div>
       <div
@@ -264,14 +306,19 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
             <div>
               <p className="text-base font-black text-white">📱 휴대폰을 기울여 쇠공을 🏁까지!</p>
               <p className="mt-1 text-xs font-bold text-white/85">편하게 들고 있는 지금 자세가 '평평한 기준'이 돼요<br />{holes.length ? `🕳️ 구멍 ${holes.length}개에 빠지면 처음부터!` : "이번 단계는 구멍이 없어요"}</p>
-              <button type="button" data-testid="maze-start" onClick={start} className="mt-3 rounded-2xl bg-yellow-300 px-6 py-3 text-lg font-black text-amber-950 shadow active:scale-95">▶ 시작하기</button>
+              <button type="button" data-testid="maze-start" onClick={() => start("sensor")} className="mt-3 rounded-2xl bg-yellow-300 px-6 py-3 text-lg font-black text-amber-950 shadow active:scale-95">📱 기울여서 시작</button>
+              <button type="button" data-testid="maze-start-touch" onClick={() => start("touch")} className="mt-2 block w-full text-sm font-black text-white underline">👆 손가락으로 할래요</button>
               <p className="mt-2 text-[11px] font-bold text-white/70">아이폰은 '동작 및 방향 접근'을 허용해 주세요</p>
             </div>
           </div>
         )}
       </div>
       <p className="mt-3 text-center text-xs font-bold text-white/85">
-        {mode === "touch" && started ? "👆 기울기 센서를 쓸 수 없어서 손가락으로 해요: 화면을 누른 채 굴리고 싶은 쪽으로 끌어요" : "휴대폰 화면 자동 회전은 꺼 두면 더 편해요"}
+        {mode === "touch" && started
+          ? noSensor
+            ? "👆 이 휴대폰(브라우저)에서는 기울기 값을 받을 수 없어서 손가락으로 해요. 화면을 누른 채 굴리고 싶은 쪽으로 끌어요. (브라우저 설정에서 '동작 센서'를 허용하면 기울기로 할 수 있어요)"
+            : "👆 화면을 누른 채 굴리고 싶은 쪽으로 끌어요"
+          : "휴대폰 화면 자동 회전은 꺼 두면 더 편해요"}
       </p>
     </div>
   )
