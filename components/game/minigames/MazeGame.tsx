@@ -36,7 +36,7 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
   const pos = useRef({ x: 0.5, y: 0.5 })
   const vel = useRef({ x: 0, y: 0 })
   const tilt = useRef({ x: 0, y: 0 }) // -1 ~ 1
-  const base = useRef<{ beta: number; gamma: number } | null>(null) // 시작 자세
+  const baseG = useRef<{ x: number; y: number } | null>(null) // 시작 자세의 중력 방향 (평평한 기준)
   const gotSensor = useRef(false)
   const keys = useRef({ x: 0, y: 0 })
   const drag = useRef<{ x: number; y: number } | null>(null)
@@ -54,31 +54,51 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
     if (board) board.dataset.ball = `${pos.current.x.toFixed(3)},${pos.current.y.toFixed(3)}`
   }
 
-  // 기울기 센서 (휴대폰마다 다르게 동작하는 부분을 보정)
-  //  - 화면이 가로로 돌아가 있으면 축을 돌려서 맞춤
-  //  - 앞뒤 각도(beta)가 180°를 넘어 -180°로 바뀌는 순간을 이어 줌
-  //  - 값이 떨리는 센서는 부드럽게(평균) 해서 씀
-  //  - 'deviceorientation' 대신 'deviceorientationabsolute'만 주는 휴대폰도 받음
+  // 기울기 센서 → '중력 방향'으로 바꿔서 씀 (휴대폰을 세워 들어도 각도 값이 튀지 않게)
+  //  1순위: 가속도 센서의 중력 값(devicemotion) — 휴대폰을 어떻게 들어도 '진짜 아래쪽'을 알 수 있음
+  //  2순위: 각도 값(deviceorientation)을 중력 방향으로 계산 — 가속도 센서가 없는 휴대폰
+  //  - 시작할 때의 중력 방향을 '평평한 기준'으로 잡고, 거기서 기운 만큼 공이 굴러감
+  //  - 화면이 가로로 돌아가 있으면 방향을 돌려서 맞춤, 떨리는 값은 부드럽게
+  //  - 안드로이드와 아이폰은 가속도 값의 +/- 가 반대라서 처음 값으로 알아서 맞춤
   useEffect(() => {
     if (!started || mode !== "sensor") return
     gotSensor.current = false
-    const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180
-    const clamp = (v: number) => Math.max(-1, Math.min(1, v / FULL_TILT_DEG))
-    const onOri = (e: DeviceOrientationEvent) => {
-      if (e.beta === null || e.gamma === null || Number.isNaN(e.beta)) return
+    let lastMotion = 0
+    let sign: number | null = null // 가속도 값 방향 (안드로이드 +1, 아이폰 -1)
+    const clamp1 = (v: number) => Math.max(-1, Math.min(1, v))
+    const FULL = Math.sin((FULL_TILT_DEG * Math.PI) / 180) // 이만큼 기울면 최대
+    // 휴대폰 기준 중력 방향(dx: 오른쪽 +, dy: 위쪽 +) → 화면 기준(x: 오른쪽, y: 아래쪽)
+    const applyGravity = (dx: number, dy: number) => {
       gotSensor.current = true
-      if (!base.current) base.current = { beta: e.beta, gamma: e.gamma }
-      const db = wrap(e.beta - base.current.beta), dg = e.gamma - base.current.gamma
       const angle = (typeof screen !== "undefined" && screen.orientation ? screen.orientation.angle : Number((window as unknown as { orientation?: number }).orientation ?? 0)) || 0
-      let x = dg, y = db
-      if (angle === 90) [x, y] = [db, -dg]
-      else if (angle === 270 || angle === -90) [x, y] = [-db, dg]
-      else if (angle === 180) [x, y] = [-dg, -db]
+      let x = dx, y = -dy
+      // 화면이 90°(휴대폰 위쪽이 왼쪽으로) 돌아가 있으면: 화면 오른쪽 = 휴대폰 아래쪽, 화면 아래쪽 = 휴대폰 왼쪽
+      if (angle === 90) [x, y] = [y, -x]
+      else if (angle === 270 || angle === -90) [x, y] = [-y, x]
+      else if (angle === 180) [x, y] = [-x, -y]
+      if (!baseG.current) baseG.current = { x, y }
+      const tx = clamp1((x - baseG.current.x) / FULL), ty = clamp1((y - baseG.current.y) / FULL)
       const k = 0.35 // 부드럽게
-      tilt.current = { x: tilt.current.x * (1 - k) + clamp(x) * k, y: tilt.current.y * (1 - k) + clamp(y) * k }
+      tilt.current = { x: tilt.current.x * (1 - k) + tx * k, y: tilt.current.y * (1 - k) + ty * k }
     }
+    const onMotion = (e: DeviceMotionEvent) => {
+      const a = e.accelerationIncludingGravity
+      if (!a || a.x === null || a.y === null || a.z === null) return
+      const mag = Math.hypot(a.x, a.y, a.z)
+      if (mag < 3) return
+      if (sign === null) sign = a.z + a.y >= 0 ? 1 : -1
+      lastMotion = performance.now()
+      // 안드로이드는 '받치는 힘'(중력의 반대)을 줌 → 뒤집어서 중력 방향으로
+      applyGravity((-sign * a.x) / mag, (-sign * a.y) / mag)
+    }
+    const onOri = (e: DeviceOrientationEvent) => {
+      if (performance.now() - lastMotion < 400) return // 가속도 센서가 오고 있으면 그걸 씀
+      if (e.beta === null || e.gamma === null || Number.isNaN(e.beta)) return
+      const b = (e.beta * Math.PI) / 180, g = (e.gamma * Math.PI) / 180
+      applyGravity(Math.cos(b) * Math.sin(g), -Math.sin(b))
+    }
+    window.addEventListener("devicemotion", onMotion)
     window.addEventListener("deviceorientation", onOri)
-    window.addEventListener("deviceorientationabsolute", onOri as EventListener)
     // 1.5초 안에 센서 값이 안 오면 손가락 모드로 (이유를 화면에 보여 줌)
     const t = setTimeout(() => {
       if (!gotSensor.current) {
@@ -87,8 +107,8 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
       }
     }, 1500)
     return () => {
+      window.removeEventListener("devicemotion", onMotion)
       window.removeEventListener("deviceorientation", onOri)
-      window.removeEventListener("deviceorientationabsolute", onOri as EventListener)
       clearTimeout(t)
     }
   }, [started, mode])
@@ -206,8 +226,12 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
   // 아이폰: 동작·방향 접근 허용 요청 (버튼을 누를 때만 물어볼 수 있음)
   //  허용이 안 됐다고 나와도 일단 센서로 해 보고, 1.5초 안에 기울기 값이 안 오면 손가락 모드로 바뀜
   const askSensor = async () => {
-    const D = typeof window !== "undefined" ? (window as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent : undefined
-    if (D?.requestPermission) {
+    if (typeof window === "undefined") return
+    type Perm = { requestPermission?: () => Promise<string> }
+    const w = window as unknown as { DeviceMotionEvent?: Perm; DeviceOrientationEvent?: Perm }
+    // 아이폰은 가속도·각도 두 가지를 따로 허용받아야 함
+    for (const D of [w.DeviceMotionEvent, w.DeviceOrientationEvent]) {
+      if (!D?.requestPermission) continue
       try {
         await D.requestPermission()
       } catch {
@@ -218,7 +242,7 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
   const start = async (want: Mode) => {
     sfx.click()
     if (want === "sensor") await askSensor()
-    base.current = null
+    baseG.current = null
     tilt.current = { x: 0, y: 0 }
     setNoSensor(false)
     setMode(want)
@@ -231,7 +255,7 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
     tilt.current = { x: 0, y: 0 }
     if (mode === "touch") {
       await askSensor()
-      base.current = null
+      baseG.current = null
       setNoSensor(false)
       setMode("sensor")
     } else setMode("touch")
@@ -259,7 +283,7 @@ export function MazeGame({ stage, onDone, sfx }: MiniGameProps) {
         <span>⏱ {(elapsed / 1000).toFixed(1)}초</span>
         <span>🕳️ 빠짐 {falls}번</span>
         {started && mode === "sensor" && (
-          <button type="button" onClick={() => { sfx.click(); base.current = null }} className="rounded-full bg-white/25 px-2.5 py-1 text-xs">⟲ 기준</button>
+          <button type="button" onClick={() => { sfx.click(); baseG.current = null }} className="rounded-full bg-white/25 px-2.5 py-1 text-xs">⟲ 기준</button>
         )}
         {started && (
           <button type="button" data-testid="maze-switch" onClick={switchMode} className="rounded-full bg-white/25 px-2.5 py-1 text-xs">
