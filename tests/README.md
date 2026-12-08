@@ -10,6 +10,7 @@ npm test                          # 문제 만들기 + 예전 저장값 변환 +
 NODE_PATH=$(npm root -g) node tests/features.test.js   # 기능별 점검
 NODE_PATH=$(npm root -g) node tests/games.test.js 100  # 자동 게임 100판
 NODE_PATH=$(npm root -g) node tests/playground.test.js # 두뇌 놀이터 4가지 게임 끝까지 해 보기·비용·부모님 제한
+NODE_PATH=$(npm root -g) node tests/maze-tilt.test.js # 쇠공 미로: 안드로이드·아이폰식 기울기 값으로 공 방향 확인
 NODE_PATH=$(npm root -g) node tests/cloud.test.js      # 계정 연결·보호자 연결·랭킹·초대 흐름 (가짜 로그인·가짜 서버 응답, 실제 서버 접속 없음)
 ```
 - `CP_URL` 환경 변수로 다른 주소를 테스트할 수 있어요 (기본 `http://localhost:3222`).
