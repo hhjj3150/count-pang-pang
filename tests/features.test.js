@@ -259,6 +259,8 @@ const step = async (name, fn) => { try { await fn() } catch (e) { ck(false, `${n
     ck(t.status() === 200 && tx.includes('이용약관') && tx.includes('linkmenkr@gmail.com'), 'R1 이용약관 페이지')
     const pv = await (await p.request.get(H.URL + '/privacy')).text()
     ck(pv.includes('김현진') && pv.includes('linkmenkr@gmail.com') && pv.includes('2026년 11월 18일') && !pv.includes('[운영자'), 'R2 개인정보처리방침 빈칸 채움')
+    const del = await p.request.get(H.URL + '/account-delete'); const dt = await del.text()
+    ck(del.status() === 200 && dt.includes('내 정보 모두 삭제') && dt.includes('linkmenkr@gmail.com') && pv.includes('/account-delete'), 'R2-1 계정 삭제 안내 페이지 (앱 안 방법 + 이메일 요청), 개인정보처리방침에 주소')
     await H.seed(p, null); await p.getByRole('button', { name: /손님으로 먼저 해 보기/ }).click(); await sleep(500)
     ck(await p.getByRole('link', { name: '이용약관' }).isVisible() && await p.getByRole('link', { name: '개인정보처리방침' }).isVisible(), 'R3 가입 화면에 약관 동의 안내와 링크')
     await H.seed(p, H.baseSave({ points: 777 }), H.doneDaily()); await H.enterLobby(p)
