@@ -1,0 +1,23 @@
+// 점수 계산 점검: node phone-report/tests/score.test.js
+const fs=require('fs'),path=require('path'),assert=require('assert');
+const html=fs.readFileSync(path.join(__dirname,'../web/index.html'),'utf8');
+const E=new Function(html.split('/*ENGINE*/')[1].split('/*END*/')[0]+';return{evaluate,ratio,day}')();
+const today=E.day('2026-12-27');
+const b={reg:'2024-12-27',inst:'2024-12-27',base:'500,000',health:'100',hot:'0',ext:'0',checks:{},drops:[]};
+const ev=x=>E.evaluate({...b,...x},today);
+assert.equal(ev({}).score,100);
+assert.equal(ev({}).trust,'높음');
+assert.equal(ev({health:'80'}).score,80);
+assert.equal(ev({health:'',cycles:'800'}).score,80,'800회 = 효율 80% 가정');
+assert.equal(ev({drops:[{d:'2025-05-05',cm:150},{d:'2025-05-06',cm:80}]}).score,93);
+assert.equal(ev({drops:[{d:'2020-01-01',cm:150}]}).score,100,'개통 전 낙하는 무시');
+const same=ev({reg:'2021-12-27',inst:'2021-12-27'});
+assert.equal(same.score,100,'연식만으로는 감점하지 않음');
+const worst=ev({health:'10',hot:'999',ext:'10',checks:{water:1,touch:1,burn:1},drops:Array(20).fill({d:'2025-05-05',cm:150})});
+assert.equal(worst.score,0);
+const late=ev({inst:'2026-12-01'});
+assert(late.price[0]<ev({}).price[0]&&late.trust==='낮음','기록이 짧으면 가격대 아래가 넓어짐');
+assert.equal(ev({recDays:73}).trust,'낮음','설치만 하고 기록이 꺼져 있으면 신뢰도 낮음');
+for(const x of[{reg:''},{reg:'2027-01-01'},{inst:'2020-01-01'},{health:'140'}])assert(ev(x).errs.length);
+for(let s=1;s<=100;s++)assert(E.ratio(s)>E.ratio(s-1));
+console.log('점수 계산 통과');

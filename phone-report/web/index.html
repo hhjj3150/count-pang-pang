@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>폰 성능기록부</title>
+<meta name="claude:search" content="중고 스마트폰의 상태를 중고차 성능기록부처럼 점수로 보여 주는 계산기. 최초 등록일, 기록 시작일, 낙하 이력, 배터리, 고온, 기능, 외관을 넣으면 100점 만점 점수와 기록 신뢰도, 예상 가격대가 나온다. 회색 계기판 모양에 큰 점수와 사용 이력 막대가 있다. used phone condition report, valuation calculator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Noto+Sans+KR:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light;--bg:#d5dbe0;--panel:#fff;--ink:#0c0f11;--mute:#4a545c;--line:#aeb7be;--red:#d01f13;--slab:#0c0f11;--on:#fff;--slabmute:#b9c2c9}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#16191c;--panel:#22272b;--ink:#f1f4f6;--mute:#aab4bc;--line:#4a535a;--red:#ff6a5e;--slab:#000}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#16191c;--panel:#22272b;--ink:#f1f4f6;--mute:#aab4bc;--line:#4a535a;--red:#ff6a5e;--slab:#000}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+main,header{max-width:1160px;margin:auto;padding:20px 16px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-bottom:0}
+h1{font-size:32px;line-height:1.1;margin:0}h2{font-size:21px;margin:0 0 12px}p{margin:0}
+.num{font-family:"Inter Tight","Noto Sans KR",sans-serif;font-weight:600;font-variant-numeric:tabular-nums}
+.small{font-size:14px;color:var(--mute)}
+#top{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px}
+#read{background:var(--slab);color:var(--on);padding:24px;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+#read .small{color:var(--slabmute)}
+#score{font-size:clamp(96px,17vw,176px);line-height:.85;letter-spacing:-.04em}
+#price{font-size:26px;line-height:1.2}
+.card{background:var(--panel);padding:20px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em;gap:4px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-child{border:0}.row .bar{height:14px;background:var(--bg)}.row i{display:block;height:100%;background:var(--red)}
+.row .num{text-align:right}.row .small{grid-column:1/-1}
+#life{margin-top:12px}
+#track{position:relative;height:64px;margin:28px 0 8px;background:repeating-linear-gradient(135deg,var(--line) 0 3px,transparent 3px 10px);border:1px solid var(--line)}
+#rec{position:absolute;inset:0 0 0 auto;background:var(--ink)}
+.hit{position:absolute;bottom:0;width:6px;margin-left:-3px;background:var(--red);border:1px solid var(--panel)}
+.ends{display:flex;justify-content:space-between;gap:12px}
+#form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px;align-items:start}
+fieldset{border:0;margin:0}legend{float:left;width:100%;font-size:21px;font-weight:600;margin-bottom:12px;padding:0}legend+*{clear:both}
+label.f{display:block;margin-bottom:14px;font-weight:600;font-size:15px}label.f .small{font-weight:400}
+input:not([type=checkbox]),select{width:100%;min-height:44px;margin-top:4px;padding:8px 10px;font:inherit;font-size:16px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:0}
+label.c{display:flex;gap:10px;align-items:center;min-height:44px}input[type=checkbox]{width:22px;height:22px;accent-color:var(--red);flex:none}
+button{min-height:44px;padding:8px 16px;font:inherit;font-weight:600;color:var(--ink);background:transparent;border:1px solid currentColor;border-radius:0;cursor:pointer}
+button.main{background:var(--ink);color:var(--panel)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.add{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}.add label.f{margin:0}
+#drops{list-style:none;margin:12px 0 0;padding:0}#drops li{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:4px 0;min-height:44px}#drops span{flex:1}
+#note{margin-top:12px}#note ul{margin:0;padding-left:20px}
+dialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0}
+#cells{height:100%;display:grid;grid-template:repeat(12,1fr)/repeat(7,1fr);touch-action:none;background:#fff}#cells b{border:1px solid #999}#cells b.on{background:#0c0f11}
+#dlgx{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;color:#000}
+@media(max-width:760px){#top,#form{grid-template-columns:minmax(0,1fr)}.add{grid-template-columns:1fr 1fr}.add button{grid-column:1/-1}}
+</style></head><body>
+<header><div><h1>폰 성능기록부</h1><p class="small" id="mode">아래 값은 예시입니다. 내 폰 값으로 바꿔 보세요.</p></div>
+<div class="btns"><button id="blank">빈 양식으로</button><button id="copy" class="main">판매글용 복사</button></div></header>
+<main>
+<section id="top" aria-live="polite">
+<div id="read"><p id="name"></p><div><div id="score" class="num"></div><p id="grade"></p></div><div><p class="small">예상 가격대</p><p id="price" class="num"></p><p class="small" id="trust"></p></div></div>
+<div class="card"><h2>어디서 몇 점이 깎였나</h2><div id="rows"></div></div>
+</section>
+<section id="life" class="card"><h2>이 폰의 사용 이력</h2><div id="track"></div><div class="ends small"><span id="e1"></span><span id="e2"></span></div><p id="cover" style="margin-top:8px"></p></section>
+<div id="form">
+<fieldset class="card"><legend>기본 정보</legend>
+<label class="f">모델명<input id="model" maxlength="60"></label>
+<label class="f">최초 등록일(개통일)<input id="reg" type="date"></label>
+<label class="f">앱 설치일(기록 시작일)<input id="inst" type="date"></label>
+<label class="f">같은 모델·용량의 깨끗한 중고 시세(원)<input id="base" inputmode="numeric"><span class="small">당근, 번개장터 등에서 최근 거래된 가격을 넣으세요. 연식은 이 시세에 이미 들어 있어 따로 감점하지 않습니다.</span></label></fieldset>
+<fieldset class="card"><legend>낙하·충격 이력</legend>
+<div class="add"><label class="f">날짜<input id="dd" type="date"></label><label class="f">높이<select id="dh"><option value="30">무릎 아래 (약 30cm)</option><option value="80" selected>책상·주머니 (약 80cm)</option><option value="150">가슴·귀 높이 (약 150cm)</option></select></label><button id="dadd">추가</button></div>
+<ul id="drops"></ul></fieldset>
+<fieldset class="card"><legend>배터리와 열</legend>
+<label class="f">배터리 효율(%)<input id="health" inputmode="numeric"><span class="small">아이폰은 설정의 배터리 메뉴, 갤럭시는 삼성 멤버스 앱의 진단에서 확인합니다. 모르면 비워 두세요.</span></label>
+<label class="f">충전 횟수(회)<input id="cycles" inputmode="numeric"><span class="small">효율을 모를 때만 계산에 씁니다.</span></label>
+<label class="f">배터리 45℃ 이상이던 시간(시간)<input id="hot" inputmode="decimal"></label></fieldset>
+<fieldset class="card"><legend>기능·수리·외관</legend>
+<div class="btns" style="margin-bottom:8px"><button id="ttouch">터치 검사</button><button id="tcolor">화면 색 검사</button><button id="tsound">소리 검사</button></div>
+<div id="checks"></div>
+<label class="f" style="margin-top:8px">외관 상태<select id="ext"><option value="0">흠집 거의 없음</option><option value="3">잔기스</option><option value="6">찍힘 있음</option><option value="10">금 가거나 깨짐</option></select></label></fieldset>
+</div>
+<section id="note" class="card"><h2>이 점수를 읽는 법</h2><ul>
+<li>앱을 설치하기 전의 충격은 어떤 앱도 알 수 없습니다. 그 기간은 빗금으로 남기고, 길수록 가격대를 넓게 잡습니다.</li>
+<li>감점 크기와 가격 비율은 첫 가정값입니다. 실제 거래 가격으로 맞추기 전까지는 참고용입니다.</li>
+<li>직접 입력한 값은 판매자의 신고일 뿐, 검증된 값이 아닙니다.</li></ul></section>
+</main>
+<dialog id="dlg"><div id="cells"></div><button id="dlgx">닫기</button></dialog>
+<script>
+/*ENGINE*/
+const DAY=864e5;
+const day=s=>{const [y,m,d]=String(s||'').split('-').map(Number);return y&&m&&d?new Date(y,m-1,d).getTime():NaN};
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const num=v=>{const s=String(v??'').replace(/[,\s]/g,'');return s===''||!isFinite(s)?null:Math.max(0,+s)};
+const CHECKS={touch:['터치가 안 되는 곳이 있음',8],burn:['화면 잔상·줄·멍',8],cam:['카메라 이상',6],snd:['스피커·마이크 이상',5],bio:['지문·얼굴 인식 이상',5],unoff:['사설 수리 이력',6],water:['침수 이력',15]};
+const dropPts=cm=>cm<50?.5:cm<=120?2:5;
+// 점수 -> 시세 대비 비율(첫 가정값)
+const CURVE=[[0,.15],[30,.4],[50,.65],[70,.85],[90,1],[100,1.05]];
+const ratio=s=>{for(let i=1;i<CURVE.length;i++){const [a,p]=CURVE[i-1],[b,q]=CURVE[i];if(s<=b)return p+(q-p)*(s-a)/(b-a)}return 1.05};
+function evaluate(s,today){
+  const reg=day(s.reg),inst=day(s.inst),errs=[];
+  if(isNaN(reg))errs.push('최초 등록일을 넣어 주세요.');else if(reg>today)errs.push('최초 등록일이 오늘보다 뒤입니다.');
+  if(!isNaN(inst)&&inst>today)errs.push('앱 설치일이 오늘보다 뒤입니다.');
+  if(!isNaN(reg)&&!isNaN(inst)&&inst<reg)errs.push('앱 설치일이 최초 등록일보다 빠릅니다.');
+  const h0=num(s.health);if(h0!==null&&(h0<1||h0>100))errs.push('배터리 효율은 1~100 사이로 넣어 주세요.');
+  if(errs.length)return{errs};
+  const life=Math.max(1,(today-reg)/DAY);
+  const recDays=isNaN(inst)?0:s.recDays!=null?Math.min(s.recDays,life):(today-inst)/DAY;
+  const cover=clamp(recDays/life,0,1);
+  const cyc=num(s.cycles),h=h0??clamp(100-20*(cyc??life/365*250)/800,50,100);
+  const how=h0!==null?`효율 ${h0}%`:cyc!==null?`충전 ${cyc}회로 추정한 효율 ${Math.round(h)}%`:`값이 없어 사용 기간으로 추정한 효율 ${Math.round(h)}%`;
+  const drops=(s.drops||[]).filter(d=>{const t=day(d.d);return t>=reg&&t<=today});
+  const big=drops.filter(d=>d.cm>120).length;
+  const hot=num(s.hot),bad=Object.keys(CHECKS).filter(k=>s.checks?.[k]);
+  const parts=[
+    ['배터리',Math.min(30,100-h),30,how],
+    ['낙하·충격',Math.min(25,drops.reduce((a,d)=>a+dropPts(d.cm),0)),25,drops.length?`${drops.length}회, 그중 120cm 넘는 낙하 ${big}회`:'기록된 낙하 없음'],
+    ['고온 노출',Math.min(10,(hot??0)*.2),10,hot===null?'기록 없음':`45℃ 이상 ${hot}시간`],
+    ['기능·수리',Math.min(25,bad.reduce((a,k)=>a+CHECKS[k][1],0)),25,bad.length?bad.map(k=>CHECKS[k][0]).join(', '):'신고된 이상 없음'],
+    ['외관',clamp(+s.ext||0,0,10),10,['흠집 거의 없음','잔기스','찍힘 있음','금 가거나 깨짐'][[0,3,6,10].indexOf(+s.ext||0)]]
+  ];
+  const score=Math.round(100-parts.reduce((a,p)=>a+p[1],0));
+  const base=num(s.base),r=ratio(score),gap=1-cover,man=x=>Math.max(0,Math.round(x/1e4)*1e4);
+  // 기록이 없는 기간은 나쁜 쪽 가능성이 더 크므로 아래로 더 넓게
+  const price=base?[man(base*r*(.95-.2*gap)),man(base*r*(1.05))]:null;
+  return{errs,score,cover,life,recDays,parts,price,drops,reg,inst,
+    grade:score>=90?'최상':score>=75?'좋음':score>=60?'보통':score>=40?'주의':'부품용에 가까움',
+    trust:cover>=.8?'높음':cover>=.4?'중간':'낮음'};
+}
+/*END*/
+{
+const $=i=>document.getElementById(i),KEY='phone-report-v1',native=window.PhoneBridge;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()};
+const iso=t=>{const d=new Date(t);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const ago=n=>iso(now()-n*DAY),F=['model','reg','inst','base','health','cycles','hot','ext'];
+const empty=()=>({model:'',reg:'',inst:'',base:'',health:'',cycles:'',hot:'',ext:'0',checks:{},drops:[]});
+const sample=()=>({...empty(),sample:true,model:'예시 폰 256GB',reg:ago(730),inst:ago(520),base:'500,000',health:'88',cycles:'460',hot:'12',ext:'3',drops:[{d:ago(610),cm:80},{d:ago(400),cm:30},{d:ago(290),cm:150},{d:ago(95),cm:80}]});
+let S,R;
+const won=n=>(n/1e4).toLocaleString('ko-KR')+'만 원';
+const manual=()=>(S.drops||[]).filter(d=>!d.sensor);
+function save(){try{localStorage.setItem(KEY,JSON.stringify({...S,drops:manual()}))}catch{}}
+function merge(){
+  if(!native)return;
+  try{const n=JSON.parse(native.getData());
+    S.inst=n.install;S.recDays=n.recDays;S.hot=String(n.hotHours);
+    if(!S.model)S.model=n.model;if(n.cycles>0)S.cycles=String(n.cycles);
+    S.drops=[...manual(),...n.drops.map(d=>({...d,sensor:true}))];
+    for(const i of['inst','hot'])$(i).readOnly=true;if(n.cycles>0)$('cycles').readOnly=true;
+  }catch(e){$('mode').textContent='폰의 기록을 읽지 못했습니다. 앱을 다시 열어 주세요.'}
+}
+function fill(){F.forEach(i=>$(i).value=S[i]??'');
+  $('checks').innerHTML=Object.entries(CHECKS).map(([k,[t]])=>`<label class="c"><input type="checkbox" id="c-${k}" ${S.checks[k]?'checked':''}>${t}</label>`).join('');draw()}
+function draw(){
+  $('mode').textContent=S.sample?'아래 값은 예시입니다. 내 폰 값으로 바꿔 보세요.':native?'낙하, 온도, 충전 횟수는 이 폰이 직접 기록합니다.':'입력한 값은 이 브라우저에만 저장됩니다.';
+  $('drops').innerHTML=S.drops.map((d,i)=>[d,i]).sort((a,b)=>b[0].d.localeCompare(a[0].d)).map(([d,i])=>`<li><span>${esc(d.d)}, 약 ${+d.cm}cm <span class="small">${d.sensor?'센서 기록':'직접 입력'}, -${dropPts(+d.cm)}점</span></span>${d.sensor?'':`<button data-del="${i}" aria-label="${esc(d.d)} 낙하 삭제">삭제</button>`}</li>`).join('')||'<li class="small">아직 기록이 없습니다.</li>';
+  R=evaluate(S,now());$('name').textContent=S.model||'모델명 없음';
+  const bad=R.errs.length>0;$('copy').disabled=bad;
+  $('score').textContent=bad?'--':R.score;$('grade').textContent=bad?R.errs.join(' '):`100점 만점, ${R.grade}`;
+  $('price').textContent=bad?'--':R.price?`${won(R.price[0])} ~ ${won(R.price[1])}`:'시세를 넣으면 나옵니다';
+  $('trust').textContent=bad?'':`기록 신뢰도 ${R.trust} (사용 기간의 ${Math.round(R.cover*100)}% 기록)`;
+  $('rows').innerHTML=bad?'<p>날짜와 값을 고치면 계산합니다.</p>':R.parts.map(([n,p,m,t])=>`<div class="row"><b>${n}</b><div class="bar"><i style="width:${p/m*100}%"></i></div><span class="num">-${+p.toFixed(1)}/${m}</span><span class="small">${esc(t)}</span></div>`).join('');
+  $('life').hidden=bad;if(bad)return;
+  const span=Math.max(DAY,now()-R.reg);
+  $('track').innerHTML=`<div id="rec" style="width:${R.cover*100}%"></div>`+R.drops.map(d=>`<span class="hit" title="${esc(d.d)} 약 ${+d.cm}cm" style="left:${clamp((day(d.d)-R.reg)/span*100,.5,99.5)}%;height:${clamp(d.cm/1.8,18,100)}%"></span>`).join('');
+  $('e1').textContent=S.reg+' 개통';$('e2').textContent='오늘';
+  $('cover').textContent=`전체 ${Math.round(R.life)}일 중 ${Math.round(R.recDays)}일이 기록됨. 빗금은 기록이 없는 기간, 빨간 막대는 낙하(높을수록 높은 곳에서).`;
+}
+const changed=()=>{S.sample=false;save();draw()};
+document.addEventListener('input',e=>{const i=e.target.id;if(F.includes(i))S[i]=e.target.value;else if(i.startsWith('c-'))S.checks[i.slice(2)]=e.target.checked;else return;changed()});
+$('base').addEventListener('blur',e=>{const n=num(e.target.value);if(n!==null){e.target.value=S.base=n.toLocaleString('ko-KR');save()}});
+$('dadd').onclick=()=>{const d=$('dd').value,t=day(d);if(isNaN(t)||t>now()||(S.reg&&t<day(S.reg))){$('dd').setCustomValidity('개통일과 오늘 사이의 날짜를 넣어 주세요.');$('dd').reportValidity();return}S.drops.push({d,cm:+$('dh').value});changed()};
+$('dd').oninput=()=>$('dd').setCustomValidity('');
+$('drops').onclick=e=>{const i=e.target.dataset?.del;if(i!=null){S.drops.splice(+i,1);changed()}};
+$('blank').onclick=()=>{if($('blank').dataset.sure||S.sample){S=empty();merge();save();fill();$('blank').textContent='빈 양식으로';delete $('blank').dataset.sure}else{$('blank').dataset.sure=1;$('blank').textContent='입력값을 지울까요? 한 번 더';setTimeout(()=>{delete $('blank').dataset.sure;$('blank').textContent='빈 양식으로'},4000)}};
+$('copy').onclick=async()=>{
+  const t=[`[폰 성능기록부] ${S.model}`,`상태 점수 ${R.score}/100 (${R.grade}), 기록 신뢰도 ${R.trust}`,`개통 ${S.reg}, 기록 시작 ${S.inst||'없음'}, 사용 기간의 ${Math.round(R.cover*100)}% 기록`,...R.parts.map(p=>`- ${p[0]}: -${+p[1].toFixed(1)}점 (${p[3]})`),native?'낙하·온도는 앱 기록, 나머지는 판매자 입력':'모든 값은 판매자가 직접 입력'].join('\n');
+  try{native?native.copy(t):await navigator.clipboard.writeText(t);$('copy').textContent='복사했습니다'}catch{$('copy').textContent='복사가 막혔습니다'}
+  setTimeout(()=>$('copy').textContent='판매글용 복사',2000)};
+// 검사 도구
+const dlg=$('dlg'),cells=$('cells');let colors=null;
+$('dlgx').onclick=()=>dlg.close();
+$('ttouch').onclick=()=>{colors=null;cells.style.background='';cells.innerHTML='<b></b>'.repeat(84);$('dlgx').hidden=false;$('dlgx').textContent='모든 칸을 문지르세요 (닫기)';dlg.showModal()};
+const rub=e=>{if(colors)return;document.elementsFromPoint(e.clientX,e.clientY).find(x=>x.parentNode===cells)?.classList.add('on');const n=cells.querySelectorAll('b:not(.on)').length;$('dlgx').textContent=n?`남은 칸 ${n} (닫기)`:'터치 정상 (닫기)'};
+dlg.addEventListener('pointermove',rub);dlg.addEventListener('pointerdown',rub);
+$('tcolor').onclick=()=>{colors=['#fff','#f00','#0f0','#00f','#000'];cells.innerHTML='';cells.style.background=colors[0];$('dlgx').hidden=true;dlg.showModal()};
+cells.onclick=()=>{if(!colors)return;colors.shift();colors.length?cells.style.background=colors[0]:dlg.close()};
+$('tsound').onclick=()=>{try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();g.gain.value=.2;o.connect(g).connect(a.destination);[300,600,1200,2400].forEach((f,i)=>o.frequency.setValueAtTime(f,a.currentTime+i*.4));o.start();o.stop(a.currentTime+1.6);o.onended=()=>a.close()}catch{$('tsound').textContent='소리를 낼 수 없습니다'}};
+function start(d){let old;try{old=JSON.parse(localStorage.getItem(KEY))}catch{}
+  S=d?.S||(old?{...empty(),...old}:native?empty():sample());merge();fill()}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));
+hot?.ready?hot.ready(start):start(hot?.data);
+window.refreshPhone=()=>{merge();fill()};
+}
+</script></body></html>
